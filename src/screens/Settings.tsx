@@ -6,18 +6,56 @@ import { DCLogic, useDC, cssStr } from "./dc";
 import "./settings.css";
 
 class Logic extends DCLogic {
-  constructor(p) { super(p); this.state = { vis: 'friends', t: { hideNew: false, spoilers: true, motion: true, particles: true, grain: true } }; }
+  constructor(p) {
+    super(p);
+    this.state = {
+      vis: "friends",
+      t: { hideNew: false, spoilers: true, motion: true, particles: true, grain: true },
+    };
+  }
   renderVals() {
     const m = this.props.motion ?? true;
     const s = this.state;
-    const mk = (key, l, sub) => { const on = !!s.t[key]; return { l, s: sub, p: String(on), bg: on ? 'linear-gradient(90deg,#C1121F,#1D4ED8)' : '#2A2D3A', x: on ? 25 : 3, flip: () => this.setState({ t: Object.assign({}, s.t, { [key]: !on }) }) }; };
+    const mk = (key, l, sub) => {
+      const on = !!s.t[key];
+      return {
+        l,
+        s: sub,
+        p: String(on),
+        bg: on ? "linear-gradient(90deg,#C1121F,#1D4ED8)" : "#2A2D3A",
+        x: on ? 25 : 3,
+        flip: () => this.setState({ t: Object.assign({}, s.t, { [key]: !on }) }),
+      };
+    };
     return {
-      root: (m && s.t.motion) ? 'wv' : 'wv rm',
-      isPriv: s.vis === 'private', isFri: s.vis === 'friends',
-      privCls: s.vis === 'private' ? 'opt on' : 'opt', friCls: s.vis === 'friends' ? 'opt on' : 'opt',
-      toPriv: () => this.setState({ vis: 'private' }), toFri: () => this.setState({ vis: 'friends' }),
-      privT: [mk('hideNew', 'Hide new entries by default', 'New entries stay private until you show them.'), mk('spoilers', 'Blur spoiler notes', 'Always blur spoiler notes until clicked.')],
-      appT: [mk('motion', 'Animations', 'Page sweeps, card entrances and figure tilt. Off = reduced motion.'), mk('particles', 'Light particles & embers', 'Drifting particles on the dashboard and Hall.'), mk('grain', 'Film grain', 'Subtle cinematic texture over every screen.')]
+      root: m && s.t.motion ? "wv" : "wv rm",
+      isPriv: s.vis === "private",
+      isFri: s.vis === "friends",
+      privCls: s.vis === "private" ? "opt on" : "opt",
+      friCls: s.vis === "friends" ? "opt on" : "opt",
+      toPriv: () => this.setState({ vis: "private" }),
+      toFri: () => this.setState({ vis: "friends" }),
+      privT: [
+        mk(
+          "hideNew",
+          "Hide new entries by default",
+          "New entries stay private until you show them.",
+        ),
+        mk("spoilers", "Blur spoiler notes", "Always blur spoiler notes until clicked."),
+      ],
+      appT: [
+        mk(
+          "motion",
+          "Animations",
+          "Page sweeps, card entrances and figure tilt. Off = reduced motion.",
+        ),
+        mk(
+          "particles",
+          "Light particles & embers",
+          "Drifting particles on the dashboard and Hall.",
+        ),
+        mk("grain", "Film grain", "Subtle cinematic texture over every screen."),
+      ],
     };
   }
 }
@@ -25,6 +63,464 @@ class Logic extends DCLogic {
 export default function SettingsScreen() {
   const V = useDC(Logic);
   return (
-    <><div className={"s-settings "+V.root} style={{minHeight:"max(100vh, 1300px)",display:"flex",flexWrap:"wrap",alignItems:"stretch"}}> <div className="grain" aria-hidden="true"></div> <div className="sweep" aria-hidden="true"></div> <aside className="side" style={{flex:"1 1 220px",maxWidth:"260px",padding:"28px 18px",display:"flex",flexDirection:"column",gap:"4px",background:"#12131A",borderRight:"1px solid rgba(248,249,250,.06)",position:"relative",zIndex:"2"}}> <span className="cz" style={{fontSize:"20px",fontWeight:"900",letterSpacing:".08em",padding:"0 14px 24px"}}>WATCHVERSE</span> <Link to="/dashboard"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Dashboard</Link> <Link to="/library"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>Library</Link> <Link to="/add"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v8M8 12h8"></path></svg>Add entry</Link> <Link to="/suggest"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>Suggest Me</Link> <Link to="/hall"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M7 21h10M9 21v-3h6v3M8 4h8v7a4 4 0 0 1-8 0z"></path></svg>Hall of Characters</Link> <Link to="/stats"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>Stats</Link> <Link to="/friends"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><circle cx="17" cy="9" r="2.5"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 20c0-2.5 1.5-4.5 4-4.5"></path></svg>Friends<span className="badge" style={{marginLeft:"auto",background:"#C1121F",color:"#F8F9FA"}}>2</span></Link> <Link className="on" to="/settings" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg>Settings</Link> <div style={{height:"1px",background:"rgba(248,249,250,.08)",margin:"14px 0"}}></div> <Link to="/admin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"></path></svg>Owner admin</Link> </aside> <main style={{flex:"999 1 560px",minWidth:"0",position:"relative",zIndex:"2",padding:"32px 40px 56px",display:"flex",flexDirection:"column",gap:"28px",maxWidth:"1200px"}}> <header><span className="lbl" style={{color:"#E63946"}}>Account</span><h1 className="cz" style={{margin:"6px 0 0",fontSize:"36px",fontWeight:"700"}}>Settings</h1></header> <div style={{display:"flex",flexWrap:"wrap",gap:"28px",alignItems:"flex-start"}}> <nav className="snav glass" aria-label="Settings sections" style={{flex:"1 1 180px",maxWidth:"220px",padding:"10px",display:"flex",flexDirection:"column"}}> <a href="#profile">Profile</a><a href="#privacy">Privacy</a><a href="#appearance">Appearance & motion</a><a href="#data">Your data</a><a href="#danger" style={{color:"#FF9AA2"}}>Danger zone</a> </nav> <div style={{flex:"999 1 520px",minWidth:"0",display:"flex",flexDirection:"column",gap:"22px"}}> <section id="profile" className="glass" style={{padding:"26px",display:"flex",flexDirection:"column",gap:"18px"}}> <h2 className="lbl" style={{margin:"0"}}>Profile</h2> <div style={{display:"flex",gap:"22px",alignItems:"center",flexWrap:"wrap"}}> <span style={{width:"84px",height:"84px",borderRadius:"50%",background:"linear-gradient(135deg, #C1121F, #1D4ED8)",display:"inline-flex",alignItems:"center",justifyContent:"center",fontFamily:"'Black Ops One', Impact, sans-serif",fontSize:"30px"}}>P</span> <button className="btn btn-g">Upload photo</button> <span className="badge" style={{background:"rgba(212,175,55,.15)",color:"#D4AF37",border:"1px solid rgba(212,175,55,.5)"}}>Owner</span> </div> <div style={{display:"grid",gridTemplateColumns:"repeat(2, minmax(0, 1fr))",gap:"16px"}}> <label className="fl">Display name<input className="inp" defaultValue="Phani" /></label> <label className="fl">Username<input className="inp" defaultValue="@phani" /></label> <label className="fl" style={{gridColumn:"1 / -1"}}>Bio<input className="inp" placeholder="One line about what you love to watch" /></label> </div> </section> <section id="privacy" className="glass" style={{padding:"26px",display:"flex",flexDirection:"column",gap:"16px"}}> <h2 className="lbl" style={{margin:"0"}}>Privacy</h2> <span style={{fontSize:"14px",color:"#C9D1DC"}}>Who can see your profile?</span> <div style={{display:"flex",flexWrap:"wrap",gap:"12px"}} role="radiogroup" aria-label="Profile visibility"> <label className={V.privCls}><input type="radio" name="vis" checked={V.isPriv} onChange={V.toPriv} /><span><b style={{display:"block",fontSize:"15px"}}>Private</b><span style={{fontSize:"13px",color:"#A8B2C1"}}>Only you can see your library.</span></span></label> <label className={V.friCls}><input type="radio" name="vis" checked={V.isFri} onChange={V.toFri} /><span><b style={{display:"block",fontSize:"15px"}}>Friends only</b><span style={{fontSize:"13px",color:"#A8B2C1"}}>Accepted friends see entries you haven't hidden.</span></span></label> </div> {(V.privT||[]).map((t,__i5)=>(<Fragment key={__i5}> <div className="srow"><span><b style={{display:"block",fontSize:"15px"}}>{t.l}</b><span style={{fontSize:"13px",color:"#A8B2C1"}}>{t.s}</span></span><button className="tg" role="switch" aria-checked={t.p} aria-label={t.l} onClick={t.flip} style={{background:t.bg}}><span style={{left:`${t.x}px`}}></span></button></div> </Fragment>))} <p style={{margin:"0",fontSize:"13px",color:"#E9E2C6",padding:"12px 14px",borderRadius:"10px",background:"rgba(212,175,55,.08)",border:"1px solid rgba(212,175,55,.3)"}}>Reminder for members: the site owner can view and manage all accounts and entries.</p> </section> <section id="appearance" className="glass" style={{padding:"26px",display:"flex",flexDirection:"column",gap:"6px"}}> <h2 className="lbl" style={{margin:"0 0 8px"}}>Appearance & motion</h2> {(V.appT||[]).map((t,__i5)=>(<Fragment key={__i5}> <div className="srow"><span><b style={{display:"block",fontSize:"15px"}}>{t.l}</b><span style={{fontSize:"13px",color:"#A8B2C1"}}>{t.s}</span></span><button className="tg" role="switch" aria-checked={t.p} aria-label={t.l} onClick={t.flip} style={{background:t.bg}}><span style={{left:`${t.x}px`}}></span></button></div> </Fragment>))} </section> <section id="data" className="glass" style={{padding:"26px",display:"flex",flexDirection:"column",gap:"14px"}}> <h2 className="lbl" style={{margin:"0"}}>Your data</h2> <p style={{margin:"0",fontSize:"14px",color:"#A8B2C1",lineHeight:"1.5"}}>Download every entry, rating and note. The taste profile export is ready to paste into an AI chat for deeper suggestions.</p> <div style={{display:"flex",gap:"12px",flexWrap:"wrap"}}><button className="btn btn-g">Export JSON</button><button className="btn btn-g">Export CSV</button><button className="btn btn-p">Export taste profile</button><button className="btn btn-g">Import entries</button></div> </section> <section id="danger" className="glass" style={{padding:"26px",display:"flex",flexWrap:"wrap",gap:"16px",justifyContent:"space-between",alignItems:"center",borderColor:"rgba(230,57,70,.45)"}}> <div><h2 className="lbl" style={{margin:"0",color:"#FF9AA2"}}>Danger zone</h2><p style={{margin:"6px 0 0",fontSize:"14px",color:"#A8B2C1"}}>Deleting your account removes your library permanently.</p></div> <button className="btn btn-d">Delete account</button> </section> </div> </div> </main> </div></>
+    <>
+      <div
+        className={"s-settings " + V.root}
+        style={{
+          minHeight: "max(100vh, 1300px)",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "stretch",
+        }}
+      >
+        {" "}
+        <div className="grain" aria-hidden="true"></div>{" "}
+        <div className="sweep" aria-hidden="true"></div>{" "}
+        <aside
+          className="side"
+          style={{
+            flex: "1 1 220px",
+            maxWidth: "260px",
+            padding: "28px 18px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "4px",
+            background: "#12131A",
+            borderRight: "1px solid rgba(248,249,250,.06)",
+            position: "relative",
+            zIndex: "2",
+          }}
+        >
+          {" "}
+          <span
+            className="cz"
+            style={{
+              fontSize: "20px",
+              fontWeight: "900",
+              letterSpacing: ".08em",
+              padding: "0 14px 24px",
+            }}
+          >
+            WATCHVERSE
+          </span>{" "}
+          <Link to="/dashboard">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path>
+            </svg>
+            Dashboard
+          </Link>{" "}
+          <Link to="/library">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+            </svg>
+            Library
+          </Link>{" "}
+          <Link to="/add">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 8v8M8 12h8"></path>
+            </svg>
+            Add entry
+          </Link>{" "}
+          <Link to="/suggest">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path>
+            </svg>
+            Suggest Me
+          </Link>{" "}
+          <Link to="/hall">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M7 21h10M9 21v-3h6v3M8 4h8v7a4 4 0 0 1-8 0z"></path>
+            </svg>
+            Hall of Characters
+          </Link>{" "}
+          <Link to="/stats">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path>
+            </svg>
+            Stats
+          </Link>{" "}
+          <Link to="/friends">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="9" cy="8" r="3.5"></circle>
+              <circle cx="17" cy="9" r="2.5"></circle>
+              <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 20c0-2.5 1.5-4.5 4-4.5"></path>
+            </svg>
+            Friends
+            <span
+              className="badge"
+              style={{ marginLeft: "auto", background: "#C1121F", color: "#F8F9FA" }}
+            >
+              2
+            </span>
+          </Link>{" "}
+          <Link className="on" to="/settings" aria-current="page">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path>
+            </svg>
+            Settings
+          </Link>{" "}
+          <div
+            style={{ height: "1px", background: "rgba(248,249,250,.08)", margin: "14px 0" }}
+          ></div>{" "}
+          <Link to="/admin">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#D4AF37"
+              strokeWidth="2"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"></path>
+            </svg>
+            Owner admin
+          </Link>{" "}
+        </aside>{" "}
+        <main
+          style={{
+            flex: "999 1 560px",
+            minWidth: "0",
+            position: "relative",
+            zIndex: "2",
+            padding: "32px 40px 56px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "28px",
+            maxWidth: "1200px",
+          }}
+        >
+          {" "}
+          <header>
+            <span className="lbl" style={{ color: "#E63946" }}>
+              Account
+            </span>
+            <h1 className="cz" style={{ margin: "6px 0 0", fontSize: "36px", fontWeight: "700" }}>
+              Settings
+            </h1>
+          </header>{" "}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "28px", alignItems: "flex-start" }}>
+            {" "}
+            <nav
+              className="snav glass"
+              aria-label="Settings sections"
+              style={{
+                flex: "1 1 180px",
+                maxWidth: "220px",
+                padding: "10px",
+                display: "flex",
+                flexDirection: "column",
+              }}
+            >
+              {" "}
+              <a href="#profile">Profile</a>
+              <a href="#privacy">Privacy</a>
+              <a href="#appearance">Appearance & motion</a>
+              <a href="#data">Your data</a>
+              <a href="#danger" style={{ color: "#FF9AA2" }}>
+                Danger zone
+              </a>{" "}
+            </nav>{" "}
+            <div
+              style={{
+                flex: "999 1 520px",
+                minWidth: "0",
+                display: "flex",
+                flexDirection: "column",
+                gap: "22px",
+              }}
+            >
+              {" "}
+              <section
+                id="profile"
+                className="glass"
+                style={{ padding: "26px", display: "flex", flexDirection: "column", gap: "18px" }}
+              >
+                {" "}
+                <h2 className="lbl" style={{ margin: "0" }}>
+                  Profile
+                </h2>{" "}
+                <div
+                  style={{ display: "flex", gap: "22px", alignItems: "center", flexWrap: "wrap" }}
+                >
+                  {" "}
+                  <span
+                    style={{
+                      width: "84px",
+                      height: "84px",
+                      borderRadius: "50%",
+                      background: "linear-gradient(135deg, #C1121F, #1D4ED8)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontFamily: "'Black Ops One', Impact, sans-serif",
+                      fontSize: "30px",
+                    }}
+                  >
+                    P
+                  </span>{" "}
+                  <button className="btn btn-g">Upload photo</button>{" "}
+                  <span
+                    className="badge"
+                    style={{
+                      background: "rgba(212,175,55,.15)",
+                      color: "#D4AF37",
+                      border: "1px solid rgba(212,175,55,.5)",
+                    }}
+                  >
+                    Owner
+                  </span>{" "}
+                </div>{" "}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                    gap: "16px",
+                  }}
+                >
+                  {" "}
+                  <label className="fl">
+                    Display name
+                    <input className="inp" defaultValue="Phani" />
+                  </label>{" "}
+                  <label className="fl">
+                    Username
+                    <input className="inp" defaultValue="@phani" />
+                  </label>{" "}
+                  <label className="fl" style={{ gridColumn: "1 / -1" }}>
+                    Bio
+                    <input className="inp" placeholder="One line about what you love to watch" />
+                  </label>{" "}
+                </div>{" "}
+              </section>{" "}
+              <section
+                id="privacy"
+                className="glass"
+                style={{ padding: "26px", display: "flex", flexDirection: "column", gap: "16px" }}
+              >
+                {" "}
+                <h2 className="lbl" style={{ margin: "0" }}>
+                  Privacy
+                </h2>{" "}
+                <span style={{ fontSize: "14px", color: "#C9D1DC" }}>
+                  Who can see your profile?
+                </span>{" "}
+                <div
+                  style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}
+                  role="radiogroup"
+                  aria-label="Profile visibility"
+                >
+                  {" "}
+                  <label className={V.privCls}>
+                    <input type="radio" name="vis" checked={V.isPriv} onChange={V.toPriv} />
+                    <span>
+                      <b style={{ display: "block", fontSize: "15px" }}>Private</b>
+                      <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
+                        Only you can see your library.
+                      </span>
+                    </span>
+                  </label>{" "}
+                  <label className={V.friCls}>
+                    <input type="radio" name="vis" checked={V.isFri} onChange={V.toFri} />
+                    <span>
+                      <b style={{ display: "block", fontSize: "15px" }}>Friends only</b>
+                      <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
+                        Accepted friends see entries you haven't hidden.
+                      </span>
+                    </span>
+                  </label>{" "}
+                </div>{" "}
+                {(V.privT || []).map((t, __i5) => (
+                  <Fragment key={__i5}>
+                    {" "}
+                    <div className="srow">
+                      <span>
+                        <b style={{ display: "block", fontSize: "15px" }}>{t.l}</b>
+                        <span style={{ fontSize: "13px", color: "#A8B2C1" }}>{t.s}</span>
+                      </span>
+                      <button
+                        className="tg"
+                        role="switch"
+                        aria-checked={t.p}
+                        aria-label={t.l}
+                        onClick={t.flip}
+                        style={{ background: t.bg }}
+                      >
+                        <span style={{ left: `${t.x}px` }}></span>
+                      </button>
+                    </div>{" "}
+                  </Fragment>
+                ))}{" "}
+                <p
+                  style={{
+                    margin: "0",
+                    fontSize: "13px",
+                    color: "#E9E2C6",
+                    padding: "12px 14px",
+                    borderRadius: "10px",
+                    background: "rgba(212,175,55,.08)",
+                    border: "1px solid rgba(212,175,55,.3)",
+                  }}
+                >
+                  Reminder for members: the site owner can view and manage all accounts and entries.
+                </p>{" "}
+              </section>{" "}
+              <section
+                id="appearance"
+                className="glass"
+                style={{ padding: "26px", display: "flex", flexDirection: "column", gap: "6px" }}
+              >
+                {" "}
+                <h2 className="lbl" style={{ margin: "0 0 8px" }}>
+                  Appearance & motion
+                </h2>{" "}
+                {(V.appT || []).map((t, __i5) => (
+                  <Fragment key={__i5}>
+                    {" "}
+                    <div className="srow">
+                      <span>
+                        <b style={{ display: "block", fontSize: "15px" }}>{t.l}</b>
+                        <span style={{ fontSize: "13px", color: "#A8B2C1" }}>{t.s}</span>
+                      </span>
+                      <button
+                        className="tg"
+                        role="switch"
+                        aria-checked={t.p}
+                        aria-label={t.l}
+                        onClick={t.flip}
+                        style={{ background: t.bg }}
+                      >
+                        <span style={{ left: `${t.x}px` }}></span>
+                      </button>
+                    </div>{" "}
+                  </Fragment>
+                ))}{" "}
+              </section>{" "}
+              <section
+                id="data"
+                className="glass"
+                style={{ padding: "26px", display: "flex", flexDirection: "column", gap: "14px" }}
+              >
+                {" "}
+                <h2 className="lbl" style={{ margin: "0" }}>
+                  Your data
+                </h2>{" "}
+                <p style={{ margin: "0", fontSize: "14px", color: "#A8B2C1", lineHeight: "1.5" }}>
+                  Download every entry, rating and note. The taste profile export is ready to paste
+                  into an AI chat for deeper suggestions.
+                </p>{" "}
+                <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+                  <button className="btn btn-g">Export JSON</button>
+                  <button className="btn btn-g">Export CSV</button>
+                  <button className="btn btn-p">Export taste profile</button>
+                  <button className="btn btn-g">Import entries</button>
+                </div>{" "}
+              </section>{" "}
+              <section
+                id="danger"
+                className="glass"
+                style={{
+                  padding: "26px",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "16px",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  borderColor: "rgba(230,57,70,.45)",
+                }}
+              >
+                {" "}
+                <div>
+                  <h2 className="lbl" style={{ margin: "0", color: "#FF9AA2" }}>
+                    Danger zone
+                  </h2>
+                  <p style={{ margin: "6px 0 0", fontSize: "14px", color: "#A8B2C1" }}>
+                    Deleting your account removes your library permanently.
+                  </p>
+                </div>{" "}
+                <button className="btn btn-d">Delete account</button>{" "}
+              </section>{" "}
+            </div>{" "}
+          </div>{" "}
+        </main>{" "}
+      </div>
+    </>
   );
 }
