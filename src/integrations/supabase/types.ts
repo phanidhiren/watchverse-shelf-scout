@@ -14,16 +14,221 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      entries: {
+        Row: {
+          backdrop_url: string | null
+          category: string
+          created_at: string
+          disliked_text: string | null
+          episode: number | null
+          external_id: string | null
+          favourite_characters: Json
+          finished_at: string | null
+          format: string | null
+          genres: string[]
+          hidden_from_friends: boolean
+          id: string
+          liked_text: string | null
+          original_language: string | null
+          platform: string | null
+          poster_url: string | null
+          rating: number | null
+          rewatch_count: number
+          season: number | null
+          source: string
+          spoiler_notes: string | null
+          started_at: string | null
+          status: string
+          sub_ratings: Json
+          tags: string[]
+          title: string
+          total_episodes: number | null
+          updated_at: string
+          user_id: string
+          watched_in: string | null
+          year: number | null
+        }
+        Insert: {
+          backdrop_url?: string | null
+          category?: string
+          created_at?: string
+          disliked_text?: string | null
+          episode?: number | null
+          external_id?: string | null
+          favourite_characters?: Json
+          finished_at?: string | null
+          format?: string | null
+          genres?: string[]
+          hidden_from_friends?: boolean
+          id?: string
+          liked_text?: string | null
+          original_language?: string | null
+          platform?: string | null
+          poster_url?: string | null
+          rating?: number | null
+          rewatch_count?: number
+          season?: number | null
+          source?: string
+          spoiler_notes?: string | null
+          started_at?: string | null
+          status?: string
+          sub_ratings?: Json
+          tags?: string[]
+          title: string
+          total_episodes?: number | null
+          updated_at?: string
+          user_id?: string
+          watched_in?: string | null
+          year?: number | null
+        }
+        Update: {
+          backdrop_url?: string | null
+          category?: string
+          created_at?: string
+          disliked_text?: string | null
+          episode?: number | null
+          external_id?: string | null
+          favourite_characters?: Json
+          finished_at?: string | null
+          format?: string | null
+          genres?: string[]
+          hidden_from_friends?: boolean
+          id?: string
+          liked_text?: string | null
+          original_language?: string | null
+          platform?: string | null
+          poster_url?: string | null
+          rating?: number | null
+          rewatch_count?: number
+          season?: number | null
+          source?: string
+          spoiler_notes?: string | null
+          started_at?: string | null
+          status?: string
+          sub_ratings?: Json
+          tags?: string[]
+          title?: string
+          total_episodes?: number | null
+          updated_at?: string
+          user_id?: string
+          watched_in?: string | null
+          year?: number | null
+        }
+        Relationships: []
+      }
+      invite_codes: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          revoked: boolean
+          used_at: string | null
+          used_by: string | null
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          revoked?: boolean
+          used_at?: string | null
+          used_by?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          revoked?: boolean
+          used_at?: string | null
+          used_by?: string | null
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          consent_at: string | null
+          created_at: string
+          display_name: string | null
+          id: string
+          updated_at: string
+          username: string | null
+          visibility: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          consent_at?: string | null
+          created_at?: string
+          display_name?: string | null
+          id: string
+          updated_at?: string
+          username?: string | null
+          visibility?: string
+        }
+        Update: {
+          avatar_url?: string | null
+          consent_at?: string | null
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          updated_at?: string
+          username?: string | null
+          visibility?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      admin_list_users: {
+        Args: never
+        Returns: {
+          display_name: string
+          email: string
+          entry_count: number
+          id: string
+          joined_at: string
+          last_sign_in_at: string
+          role: string
+          username: string
+        }[]
+      }
+      check_invite: { Args: { _code: string }; Returns: boolean }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "owner" | "member"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +355,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["owner", "member"],
+    },
   },
 } as const
