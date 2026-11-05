@@ -20,10 +20,15 @@ export class DCLogic {
   }
 }
 
-export function useDC<T extends DCLogic>(Cls: new (p?: Record<string, unknown>) => T) {
+export function useDC<T extends DCLogic>(
+  Cls: new (p?: Record<string, unknown>) => T,
+  props?: Record<string, unknown>,
+) {
   const [, force] = useReducer((x: number) => x + 1, 0);
   const ref = useRef<T | null>(null);
-  if (!ref.current) ref.current = new Cls({});
+  if (!ref.current) ref.current = new Cls(props ?? {});
+  // Live data (entries, profile…) is passed in as props on every render.
+  if (props) ref.current.props = props;
   ref.current.__rerender = force;
   useEffect(() => {
     const inst = ref.current!;

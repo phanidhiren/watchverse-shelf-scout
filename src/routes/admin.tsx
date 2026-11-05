@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import AdminScreen from "@/screens/Admin";
+import { AuthGate } from "@/lib/session";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -12,5 +13,9 @@ export const Route = createFileRoute("/admin")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: AdminScreen,
+  component: () => (
+    <AuthGate ownerOnly>
+      <AdminScreen />
+    </AuthGate>
+  ),
 });

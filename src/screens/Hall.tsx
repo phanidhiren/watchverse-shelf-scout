@@ -1,7 +1,8 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
+import { Fragment, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
+import { useEntries, getChars, fmtRating } from "@/lib/entries";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./hall.css";
 
@@ -13,42 +14,30 @@ class Logic extends DCLogic {
   renderVals() {
     const m = this.props.motion ?? true;
     const s = this.state;
-    const data = [
-      ["Eren Yeager", "Attack on Titan", "Anime", "10", "rated Attack on Titan a perfect 10"],
-      ["Light Yagami", "Death Note", "Anime", "9.5", "picked him as your favourite in Death Note"],
-      [
-        "Patrick Jane",
-        "The Mentalist",
-        "Series",
-        "—",
-        "marked him as your favourite while watching The Mentalist",
-      ],
-      ["Sung Jinwoo", "Solo Leveling", "Anime", "10", "rated Solo Leveling a 10"],
-      ["Monkey D. Luffy", "One Piece", "Anime", "10", "rated One Piece a 10"],
-      [
-        "Frank Abagnale Jr.",
-        "Catch Me If You Can",
-        "Movie",
-        "10",
-        "rated Catch Me If You Can a 10",
-      ],
-    ];
-    const f = data[s.sel];
+    const data = ((this.props.chars as any[]) ?? []).map((c) => [c.name, c.title, c.cat, c.r, c.why, c.img, c.entryId]);
+    const rated = Number(this.props.rated ?? 0);
+    const reallyLocked = rated < 5;
+    const noChars = !reallyLocked && data.length === 0;
+    if (!data.length) data.push(["Your #1", "—", "—", "—", "rated it highly", null, null]);
+    const f = data[Math.min(s.sel, data.length - 1)];
     const feat = {
       name: f[0],
       title: f[1],
       cat: f[2],
       r: f[3],
       why: f[4],
-      rank: s.sel + 1,
+      rank: Math.min(s.sel, data.length - 1) + 1,
+      img: f[5],
+      entryId: f[6],
       upper: f[0].toUpperCase(),
       tier: s.sel < 3 ? "★ Legendary" : "◆ Epic",
-      score: f[3] === "—" ? "watching now" : "rated " + f[3] + "/10",
+      score: f[3] === "—" ? "not rated yet" : "rated " + f[3] + "/10",
     };
     const figs = data.map((d, k) => ({
       name: d[0],
       upper: d[0].toUpperCase(),
       title: d[1],
+      img: d[5],
       p: String(k === s.sel),
       d: (k * 0.06).toFixed(2) + "s",
       pinMark: s.pins[k] ? "PINNED" : "",
@@ -61,8 +50,13 @@ class Logic extends DCLogic {
     const pinned = !!s.pins[s.sel];
     return {
       root: m ? "wv" : "wv rm",
-      locked: s.lock,
-      unlocked: !s.lock,
+      locked: reallyLocked || s.lock,
+      unlocked: !reallyLocked && !s.lock && !noChars,
+      noChars: noChars && !s.lock,
+      canPreview: !reallyLocked,
+      rated: Math.min(rated, 5),
+      ratedPct: Math.min(100, Math.round((rated / 5) * 100)) + "%",
+      count: noChars ? 0 : data.length,
       lockBtn: s.lock ? "Show unlocked" : "Preview locked state",
       lockP: String(s.lock),
       toggleLock: () => this.setState({ lock: !s.lock }),
@@ -93,7 +87,27 @@ class Logic extends DCLogic {
 }
 
 export default function HallScreen() {
-  const V = useDC(Logic);
+  const { data: entries = [], isLoading } = useEntries();
+  const H = useMemo(() => {
+    const rated = entries.filter((e) => e.rating != null);
+    const chars: any[] = [];
+    for (const e of [...rated].sort((a, b) => Number(b.rating) - Number(a.rating))) {
+      for (const c of getChars(e)) {
+        if (chars.some((x) => x.name === c.name)) continue;
+        chars.push({
+          name: c.name,
+          title: e.title,
+          cat: e.category,
+          r: fmtRating(e.rating),
+          why: `rated ${e.title} a ${fmtRating(e.rating)} and picked ${c.name} as a favourite`,
+          img: c.image_url ?? null,
+          entryId: e.id,
+        });
+      }
+    }
+    return { rated: rated.length, chars: chars.slice(0, 24) };
+  }, [entries]);
+  const V = useDC(Logic, { rated: isLoading ? 5 : H.rated, chars: H.chars });
   return (
     <>
       <div
@@ -333,11 +347,24 @@ export default function HallScreen() {
                   <option>Recently added</option>
                 </select>
               </label>{" "}
-              <button className="btn btn-g" onClick={V.toggleLock} aria-pressed={V.lockP}>
-                {V.lockBtn}
-              </button>{" "}
+              {V.canPreview ? (
+                <button className="btn btn-g" onClick={V.toggleLock} aria-pressed={V.lockP}>
+                  {V.lockBtn}
+                </button>
+              ) : null}{" "}
             </div>{" "}
           </header>{" "}
+          {V.noChars ? (
+            <div className="wv-empty">
+              <b className="cz" style={{ fontSize: "22px", color: "#F8F9FA" }}>
+                Your Hall is unlocked
+              </b>
+              <span>Now pick favourite characters while rating (Full entry → Favourite character) and they'll appear here.</span>
+              <Link to="/library" className="btn btn-p">
+                Open your library
+              </Link>
+            </div>
+          ) : null}
           {V.unlocked ? (
             <>
               {" "}
@@ -462,13 +489,14 @@ export default function HallScreen() {
                           </span>
                         </div>{" "}
                         <div className="phf" style={{ flex: "1" }}>
-                          <span className="lbl" style={{ fontSize: "11px", lineHeight: "1.7" }}>
-                            IMAGE PLACEHOLDER
-                            <br />
-                            {V.feat.name} — {V.feat.title}
-                            <br />
-                            (AniList / TMDB)
-                          </span>
+                          {V.feat.img ? <img className="wv-img" src={V.feat.img} alt="" /> : null}
+                          {V.feat.img ? null : (
+                            <span className="lbl" style={{ fontSize: "11px", lineHeight: "1.7" }}>
+                              NO IMAGE
+                              <br />
+                              {V.feat.name} — {V.feat.title}
+                            </span>
+                          )}
                         </div>{" "}
                         <div>
                           <p className="bo" style={{ margin: "0", fontSize: "22px" }}>
@@ -578,7 +606,7 @@ export default function HallScreen() {
                     <button className="btn btn-p" onClick={V.pin} aria-pressed={V.pinP}>
                       {V.pinL}
                     </button>
-                    <Link to="/title" className="btn btn-g">
+                    <Link to="/title" search={{ id: V.feat.entryId ?? undefined }} className="btn btn-g">
                       Open title
                     </Link>
                   </div>{" "}
@@ -593,14 +621,8 @@ export default function HallScreen() {
                   style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
                 >
                   <h2 className="lbl" style={{ margin: "0" }}>
-                    Collected · 6
+                    Collected · {V.count}
                   </h2>
-                  <span
-                    className="badge"
-                    style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}
-                  >
-                    Sample
-                  </span>
                 </div>{" "}
                 <div
                   style={{
@@ -633,11 +655,14 @@ export default function HallScreen() {
                         >
                           {" "}
                           <span className="phf" style={{ height: "170px", padding: "4px" }}>
-                            <span className="lbl" style={{ fontSize: "8px", lineHeight: "1.6" }}>
-                              IMG
-                              <br />
-                              {f.name}
-                            </span>
+                            {f.img ? <img className="wv-img" src={f.img} alt="" loading="lazy" /> : null}
+                            {f.img ? null : (
+                              <span className="lbl" style={{ fontSize: "8px", lineHeight: "1.6" }}>
+                                IMG
+                                <br />
+                                {f.name}
+                              </span>
+                            )}
                           </span>{" "}
                           <span
                             style={{
@@ -754,7 +779,7 @@ export default function HallScreen() {
                       Progress
                     </span>
                     <span className="bo" style={{ fontSize: "15px" }}>
-                      3 / 5 rated
+                      {V.rated} / 5 rated
                     </span>
                   </div>{" "}
                   <div
@@ -767,12 +792,12 @@ export default function HallScreen() {
                     role="progressbar"
                     aria-valuemin="0"
                     aria-valuemax="5"
-                    aria-valuenow="3"
+                    aria-valuenow={V.rated}
                     aria-label="Titles rated"
                   >
                     <div
                       style={{
-                        width: "60%",
+                        width: V.ratedPct,
                         height: "100%",
                         background: "linear-gradient(90deg, #C1121F, #3A86FF)",
                       }}

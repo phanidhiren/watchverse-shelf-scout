@@ -329,6 +329,9 @@ export default function SuggestScreen() {
               <h1 className="cz" style={{ margin: "6px 0 0", fontSize: "36px", fontWeight: "700" }}>
                 What should I watch?
               </h1>
+              <span className="wv-soon" style={{ marginTop: "10px" }}>
+                ✦ Preview · coming in the next update — sample data for now
+              </span>
             </div>{" "}
             <span
               className="badge"

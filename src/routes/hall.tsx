@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import HallScreen from "@/screens/Hall";
+import { AuthGate } from "@/lib/session";
 
 export const Route = createFileRoute("/hall")({
   head: () => ({
@@ -12,5 +13,9 @@ export const Route = createFileRoute("/hall")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: HallScreen,
+  component: () => (
+    <AuthGate>
+      <HallScreen />
+    </AuthGate>
+  ),
 });

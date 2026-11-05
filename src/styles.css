@@ -107,3 +107,80 @@
     color: var(--color-foreground);
   }
 }
+
+/* ---- WATCHVERSE live-data helpers (shared by all screens) ---- */
+
+/* Members never see the Owner admin link; the auth gate sets data-role on <html>. */
+html:not([data-role="owner"]) a[href="/admin"] {
+  display: none !important;
+}
+
+/* Real poster / character images sit underneath the design's badges and labels. */
+.poster > img.wv-img,
+.phf > img.wv-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  border-radius: inherit;
+}
+.phf:has(> img.wv-img) {
+  position: relative;
+  overflow: hidden;
+  border-style: solid;
+}
+.poster:has(> img.wv-img) > :not(img),
+.phf:has(> img.wv-img) > :not(img) {
+  position: relative;
+  z-index: 1;
+}
+.poster:has(> img.wv-img) > .ph {
+  visibility: hidden;
+}
+
+/* "Coming in the next update" badge */
+.wv-soon {
+  font-family: "Black Ops One", Impact, sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(212, 175, 55, 0.12);
+  color: #d4af37;
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Glass-style loading skeleton */
+.wv-skel {
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(27, 29, 39, 0.6) 0%, rgba(58, 62, 77, 0.6) 50%, rgba(27, 29, 39, 0.6) 100%);
+  background-size: 200% 100%;
+  animation: wv-skel 1.4s ease-in-out infinite;
+}
+@keyframes wv-skel {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+/* Empty state card */
+.wv-empty {
+  padding: 48px 32px;
+  border-radius: 16px;
+  border: 1px dashed rgba(248, 249, 250, 0.2);
+  background: rgba(18, 19, 26, 0.6);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: #c9d1dc;
+}
+
+/* Search results dropdown on Add entry */
+.wv-busy { opacity: 0.6; pointer-events: none; }

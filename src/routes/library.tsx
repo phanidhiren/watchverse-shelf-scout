@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import LibraryScreen from "@/screens/Library";
+import { AuthGate } from "@/lib/session";
 
 export const Route = createFileRoute("/library")({
   head: () => ({
@@ -12,5 +13,9 @@ export const Route = createFileRoute("/library")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: LibraryScreen,
+  component: () => (
+    <AuthGate>
+      <LibraryScreen />
+    </AuthGate>
+  ),
 });

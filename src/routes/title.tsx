@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import TitleDetailScreen from "@/screens/TitleDetail";
+import { AuthGate } from "@/lib/session";
 
 export const Route = createFileRoute("/title")({
   head: () => ({
@@ -12,5 +13,11 @@ export const Route = createFileRoute("/title")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: TitleDetailScreen,
+  validateSearch: (search: Record<string, unknown>): { id?: string } =>
+    typeof search["id"] === "string" ? { id: search["id"] } : {},
+  component: () => (
+    <AuthGate>
+      <TitleDetailScreen />
+    </AuthGate>
+  ),
 });

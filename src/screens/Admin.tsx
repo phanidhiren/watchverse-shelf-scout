@@ -2,114 +2,18 @@
 /* Generated from the WATCHVERSE design file. */
 import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useMe } from "@/lib/session";
+import { adminListUsers, adminSetSuspended, adminRemoveUser } from "@/lib/admin.functions";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./admin.css";
 
 class Logic extends DCLogic {
   constructor(p) {
     super(p);
-    this.state = {
-      sel: 1,
-      confirm: false,
-      users: [
-        {
-          name: "Phani",
-          i: "P",
-          c: "#12131A",
-          role: "Owner",
-          status: "Active",
-          n: 47,
-          priv: "Friends only",
-          last: "Now",
-          email: "owner@sample",
-          joined: "Nov 2026",
-          inv: "—",
-          hidden: 2,
-          fr: 3,
-        },
-        {
-          name: "Aarav (sample)",
-          i: "A",
-          c: "#1D4ED8",
-          role: "Member",
-          status: "Active",
-          n: 52,
-          priv: "Friends only",
-          last: "2 h ago",
-          email: "aarav@sample",
-          joined: "Nov 2026",
-          inv: "WV-A1RV",
-          hidden: 4,
-          fr: 2,
-        },
-        {
-          name: "Meera (sample)",
-          i: "M",
-          c: "#C1121F",
-          role: "Member",
-          status: "Active",
-          n: 38,
-          priv: "Friends only",
-          last: "Yesterday",
-          email: "meera@sample",
-          joined: "Nov 2026",
-          inv: "WV-M33R",
-          hidden: 1,
-          fr: 2,
-        },
-        {
-          name: "Kiran (sample)",
-          i: "K",
-          c: "#3a3e4d",
-          role: "Member",
-          status: "Active",
-          n: 41,
-          priv: "Private",
-          last: "3 days ago",
-          email: "kiran@sample",
-          joined: "Nov 2026",
-          inv: "WV-K1RN",
-          hidden: 41,
-          fr: 1,
-        },
-        {
-          name: "Sana (sample)",
-          i: "S",
-          c: "#6a3a8a",
-          role: "Member",
-          status: "Active",
-          n: 24,
-          priv: "Friends only",
-          last: "Today",
-          email: "sana@sample",
-          joined: "Nov 2026",
-          inv: "WV-S4NA",
-          hidden: 0,
-          fr: 0,
-        },
-        {
-          name: "Rohit (sample)",
-          i: "R",
-          c: "#8a5a14",
-          role: "Member",
-          status: "Suspended",
-          n: 12,
-          priv: "Private",
-          last: "2 weeks ago",
-          email: "rohit@sample",
-          joined: "Nov 2026",
-          inv: "WV-R0HT",
-          hidden: 3,
-          fr: 0,
-        },
-      ],
-      invites: [
-        { code: "WV-7K2Q-SMPL", state: "Unused" },
-        { code: "WV-9XPL-SMPL", state: "Unused" },
-        { code: "WV-A1RV-SMPL", state: "Used", by: "Aarav" },
-        { code: "WV-OLD1-SMPL", state: "Expired" },
-      ],
-    };
+    this.state = { sel: 0, confirm: false };
   }
   renderVals() {
     const m = this.props.motion ?? true;
@@ -119,7 +23,7 @@ class Logic extends DCLogic {
         "background: rgba(58,134,255,.15); color: #8FB6FF; border: 1px solid rgba(58,134,255,.5)",
       Suspended: "background: rgba(193,18,31,.18); color: #FF9AA2; border: 1px solid #C1121F",
     };
-    const users = s.users.map((u, k) =>
+    const users = ((this.props.users as any[]) ?? []).map((u, k) =>
       Object.assign({}, u, {
         ss: ss[u.status],
         rc: k === s.sel ? "sel" : "",
@@ -127,24 +31,24 @@ class Logic extends DCLogic {
         pick: () => this.setState({ sel: k, confirm: false }),
       }),
     );
-    const selIdx = Math.min(s.sel, users.length - 1);
-    const sel0 = users[selIdx];
+    const selIdx = Math.max(0, Math.min(s.sel, users.length - 1));
+    const sel0 = users[selIdx] ?? {
+      name: "Loading…", i: "·", c: "#12131A", role: "Member", status: "Active", n: 0, priv: "—", last: "—",
+      email: "", joined: "—", inv: "—", hidden: 0, fr: 0, id: null,
+    };
     const sel = Object.assign({}, sel0, {
       isOwner: sel0.role === "Owner",
       canAct: sel0.role !== "Owner",
     });
-    const upd = (k, patch) => {
-      const a = s.users.slice();
-      a[k] = Object.assign({}, a[k], patch);
-      return a;
-    };
+
     const ist = {
       Unused: "background: rgba(58,134,255,.15); color: #8FB6FF",
       Used: "background: rgba(248,249,250,.08); color: #C9D1DC",
       Expired: "background: rgba(168,178,193,.08); color: #7D8796",
       Revoked: "background: rgba(193,18,31,.15); color: #FF9AA2",
     };
-    const invites = s.invites.map((v, k) => ({
+    const rawInvites = (this.props.invites as any[]) ?? [];
+    const invites = rawInvites.map((v, k) => ({
       code: v.code,
       state: v.state,
       ss: ist[v.state],
@@ -152,51 +56,160 @@ class Logic extends DCLogic {
         v.state === "Used"
           ? "Used by " + v.by
           : v.state === "Unused"
-            ? "Single use · expires in 14 days"
+            ? "Single use · not used yet"
             : v.state === "Revoked"
               ? "Revoked by you"
               : "Expired unused",
       bc: v.state === "Unused" ? "rgba(58,134,255,.4)" : "rgba(248,249,250,.08)",
       canRevoke: v.state === "Unused",
       locked: v.state !== "Unused",
-      revoke: () => {
-        const a = s.invites.slice();
-        a[k] = Object.assign({}, v, { state: "Revoked" });
-        this.setState({ invites: a });
-      },
+      copy: () => (this.props.copy as any)?.(v.code),
+      revoke: () => (this.props.revoke as any)?.(v.id),
     }));
     return {
       root: m ? "wv" : "wv rm",
       users,
       sel,
       invites,
-      userCount: s.users.length,
-      openInvites: s.invites.filter((v) => v.state === "Unused").length,
-      newInvite: () => {
-        const ch = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        let c = "WV-";
-        for (let i = 0; i < 4; i++) c += ch[Math.floor(Math.random() * ch.length)];
-        this.setState({ invites: [{ code: c + "-SMPL", state: "Unused" }].concat(s.invites) });
-      },
+      userCount: users.length,
+      openInvites: rawInvites.filter((v) => v.state === "Unused").length,
+      newInvite: () => (this.props.createInvite as any)?.(),
       suspendLabel: sel.status === "Suspended" ? "Reinstate" : "Suspend",
-      suspend: () =>
-        this.setState({
-          users: upd(selIdx, { status: sel.status === "Suspended" ? "Active" : "Suspended" }),
-        }),
+      suspend: () => (this.props.suspend as any)?.(sel.id, sel.status !== "Suspended"),
       confirm: s.confirm,
       noConfirm: !s.confirm,
       askRemove: () => this.setState({ confirm: true }),
       cancel: () => this.setState({ confirm: false }),
       doRemove: () => {
-        const a = s.users.filter((_, k) => k !== selIdx);
-        this.setState({ users: a, sel: 0, confirm: false });
+        (this.props.remove as any)?.(sel.id, sel.name);
+        this.setState({ sel: 0, confirm: false });
       },
     };
   }
 }
 
+const AV_COLOURS = ["#1D4ED8", "#C1121F", "#3a3e4d", "#6a3a8a", "#8a5a14", "#1f4a3a"];
+
+function ago(iso) {
+  if (!iso) return "Never";
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 5) return "Now";
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.round(mins / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  if (d === 1) return "Yesterday";
+  if (d < 14) return `${d} days ago`;
+  return `${Math.round(d / 7)} weeks ago`;
+}
+
+function makeCode() {
+  const ch = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const part = (n) => Array.from({ length: n }, () => ch[Math.floor(Math.random() * ch.length)]).join("");
+  return `WV-${part(4)}-${part(3)}`;
+}
+
 export default function AdminScreen() {
-  const V = useDC(Logic);
+  const qc = useQueryClient();
+  const { me } = useMe();
+  const usersQ = useQuery({ queryKey: ["admin-users"], queryFn: () => adminListUsers() });
+  const invitesQ = useQuery({
+    queryKey: ["admin-invites"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("invite_codes")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["admin-users"] });
+    qc.invalidateQueries({ queryKey: ["admin-invites"] });
+  };
+  const nameById = new Map((usersQ.data ?? []).map((u) => [u.id, u.name]));
+  const users = (usersQ.data ?? []).map((u, k) => ({
+    id: u.id,
+    name: u.id === me?.id ? `${u.name} (you)` : u.name,
+    i: (u.name[0] ?? "?").toUpperCase(),
+    c: u.role === "owner" ? "#12131A" : AV_COLOURS[k % AV_COLOURS.length],
+    role: u.role === "owner" ? "Owner" : "Member",
+    status: u.suspended ? "Suspended" : "Active",
+    n: u.entryCount,
+    priv: u.visibility,
+    last: ago(u.lastSignInAt),
+    email: u.email,
+    joined: new Date(u.joinedAt).toLocaleDateString("en-GB", { month: "short", year: "numeric" }),
+    inv: u.inviteCode ?? "—",
+    hidden: u.hiddenCount,
+    fr: "—",
+  }));
+  const invites = (invitesQ.data ?? []).map((v) => ({
+    id: v.id,
+    code: v.code,
+    state: v.revoked ? "Revoked" : v.used_by ? "Used" : "Unused",
+    by: nameById.get(v.used_by) ?? "a member",
+  }));
+  const createInvite = useMutation({
+    mutationFn: async () => {
+      const code = makeCode();
+      const { error } = await supabase.from("invite_codes").insert({ code, created_by: me?.id });
+      if (error) throw error;
+      return code;
+    },
+    onSuccess: (code) => {
+      refresh();
+      navigator.clipboard?.writeText(code).catch(() => {});
+      toast.success(`Invite ${code} created and copied — send it to a friend.`);
+    },
+    onError: (e) => toast.error("Couldn't create invite: " + e.message),
+  });
+  async function revoke(id) {
+    const { error } = await supabase.from("invite_codes").update({ revoked: true }).eq("id", id);
+    if (error) return toast.error("Couldn't revoke: " + error.message);
+    refresh();
+    toast.success("Invite revoked");
+  }
+  async function suspend(userId, on) {
+    if (!userId) return;
+    try {
+      await adminSetSuspended({ data: { userId, suspend: on } });
+      refresh();
+      toast.success(on ? "Member suspended" : "Member reinstated");
+    } catch (e) {
+      toast.error(e?.message ?? "Couldn't update member");
+    }
+  }
+  async function remove(userId, name) {
+    if (!userId) return;
+    try {
+      await adminRemoveUser({ data: { userId } });
+      refresh();
+      toast.success(`${name} was removed`);
+    } catch (e) {
+      toast.error(e?.message ?? "Couldn't remove member");
+    }
+  }
+  function copy(code) {
+    navigator.clipboard?.writeText(code).then(
+      () => toast.success(`Copied ${code}`),
+      () => toast.info(code),
+    );
+  }
+  const totalEntries = (usersQ.data ?? []).reduce((a, u) => a + u.entryCount, 0);
+  const activeWeek = (usersQ.data ?? []).filter(
+    (u) => u.lastSignInAt && Date.now() - new Date(u.lastSignInAt).getTime() < 7 * 864e5,
+  ).length;
+  const V = useDC(Logic, {
+    users,
+    invites,
+    createInvite: () => createInvite.mutate(),
+    revoke,
+    suspend,
+    remove,
+    copy,
+  });
   return (
     <>
       <div
@@ -270,7 +283,7 @@ export default function AdminScreen() {
                 padding: "8px 12px",
               }}
             >
-              Sample users · not real accounts
+              {usersQ.isLoading ? "Loading members…" : usersQ.isError ? "Couldn't load members" : "Live data"}
             </span>{" "}
           </header>{" "}
           <section
@@ -295,7 +308,7 @@ export default function AdminScreen() {
                 Active this week
               </span>
               <p className="bo" style={{ margin: "6px 0 0", fontSize: "36px", color: "#3A86FF" }}>
-                4
+                {activeWeek}
               </p>
               <span style={{ fontSize: "12px", color: "#A8B2C1" }}>of {V.userCount}</span>
             </div>{" "}
@@ -304,9 +317,9 @@ export default function AdminScreen() {
                 Total entries
               </span>
               <p className="bo" style={{ margin: "6px 0 0", fontSize: "36px" }}>
-                214
+                {totalEntries}
               </p>
-              <span style={{ fontSize: "12px", color: "#A8B2C1" }}>+19 this week</span>
+              <span style={{ fontSize: "12px", color: "#A8B2C1" }}>across all libraries</span>
             </div>{" "}
             <div className="glass st" style={{ padding: "20px", animationDelay: ".18s" }}>
               <span className="lbl" style={{ fontSize: "10px" }}>
@@ -513,6 +526,13 @@ export default function AdminScreen() {
                         </span>{" "}
                         {v.canRevoke ? (
                           <>
+                            <button
+                              className="btn btn-g"
+                              onClick={v.copy}
+                              style={{ minHeight: "36px", fontSize: "12px", padding: "0 10px" }}
+                            >
+                              Copy
+                            </button>
                             <button
                               className="btn btn-g"
                               onClick={v.revoke}

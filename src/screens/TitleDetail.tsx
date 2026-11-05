@@ -1,53 +1,117 @@
 // @ts-nocheck
-/* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
-import { Link } from "@tanstack/react-router";
-import { DCLogic, useDC, cssStr } from "./dc";
+/* Generated from the WATCHVERSE design file — wired to real data. */
+import { Fragment, useEffect, useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import "./title.css";
+import { externalRatings } from "@/lib/media.functions";
+import {
+  useEntry,
+  useUpdateEntry,
+  useDeleteEntry,
+  SUB_KEYS,
+  subLabel,
+  getSubs,
+  getChars,
+  fmtRating,
+  accentFor,
+} from "@/lib/entries";
 
-class Logic extends DCLogic {
-  constructor(p) {
-    super(p);
-    this.state = { show: false, tick: 1 };
-  }
-  componentDidMount() {
-    this.setState({ tick: 1 });
-  }
-  renderVals() {
-    const m = this.props.motion ?? true;
-    const s = this.state;
-    const C = 2 * Math.PI * 42;
-    const subs = [
-      ["Story", 9.5],
-      ["Characters", 10],
-      ["Voice acting", 9],
-      ["Animation", 8.5],
-      ["Music", 9],
-      ["Ending", 8],
-      ["Rewatch value", 9],
-    ].map((x, k) => ({
-      i: k,
-      l: x[0],
-      v: x[1],
-      dash: (s.tick ? (x[1] / 10) * C : 0).toFixed(1) + " " + C.toFixed(1),
-    }));
-    return {
-      root: m ? "wv" : "wv rm",
-      subs,
-      replay: () => {
-        this.setState({ tick: 0 });
-        setTimeout(() => this.setState({ tick: 1 }), 60);
-      },
-      spoilCls: s.show ? "" : "spoil",
-      spoilBtn: s.show ? "Hide" : "Reveal",
-      spoilP: String(s.show),
-      toggleSpoil: () => this.setState({ show: !s.show }),
-    };
+const STATUS_BADGE = {
+  Completed: { background: "rgba(248,249,250,.1)", color: "#F8F9FA", border: "1px solid rgba(248,249,250,.4)", icon: "✓" },
+  Watching: { background: "rgba(58,134,255,.18)", color: "#8FB6FF", border: "1px solid #3A86FF", icon: "●" },
+  Rewatching: { background: "rgba(230,57,70,.18)", color: "#FFB3B8", border: "1px solid #E63946", icon: "↻" },
+  "On hold": { background: "rgba(168,178,193,.12)", color: "#C9D1DC", border: "1px dashed #A8B2C1", icon: "❚❚" },
+  Dropped: { background: "rgba(193,18,31,.18)", color: "#FF9AA2", border: "1px solid #C1121F", icon: "✕" },
+  "Plan to watch": { background: "transparent", color: "#8FB6FF", border: "1px dashed #1D4ED8", icon: "＋" },
+};
+
+function fmtDate(d) {
+  if (!d) return null;
+  try {
+    return new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  } catch {
+    return d;
   }
 }
 
+function RatingTile({ label, value, sub, color }) {
+  return (
+    <div className="glass" style={{ padding: "14px 18px", display: "flex", flexDirection: "column", gap: "4px", minWidth: "130px" }}>
+      <span className="lbl" style={{ fontSize: "9px" }}>{label}</span>
+      <span className="bo" style={{ fontSize: "26px", color }}>{value}</span>
+      {sub ? <span style={{ fontSize: "11px", color: "#A8B2C1" }}>{sub}</span> : null}
+    </div>
+  );
+}
+
 export default function TitleDetailScreen() {
-  const V = useDC(Logic);
+  const navigate = useNavigate();
+  const { id } = useSearch({ strict: false }) as { id?: string };
+  const { data: e, isLoading } = useEntry(id);
+  const update = useUpdateEntry();
+  const del = useDeleteEntry();
+  const [show, setShow] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [confirmDel, setConfirmDel] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setTick(1), 80);
+    return () => clearTimeout(t);
+  }, [e?.id]);
+
+  const tmdbId = e?.source === "tmdb" ? e.external_id : null;
+  const ext = useQuery({
+    queryKey: ["external-ratings", tmdbId],
+    enabled: !!tmdbId,
+    staleTime: 1000 * 60 * 60 * 24 * 7,
+    queryFn: () => externalRatings({ data: { tmdbExternalId: tmdbId } }),
+  });
+
+  const V = { root: "wv" };
+  const C = 2 * Math.PI * 42;
+  const subsObj = e ? getSubs(e) : {};
+  const subs = SUB_KEYS.filter((k) => subsObj[k] != null).map((k, i) => ({
+    i,
+    l: subLabel(k, e?.category),
+    v: subsObj[k],
+    dash: (tick ? (subsObj[k] / 10) * C : 0).toFixed(1) + " " + C.toFixed(1),
+  }));
+  const chars = e ? getChars(e) : [];
+  const badge = STATUS_BADGE[e?.status] ?? STATUS_BADGE.Completed;
+  const dates = [fmtDate(e?.started_at), fmtDate(e?.finished_at)].filter(Boolean).join(" – ");
+  const metaLine = e
+    ? [
+        e.format,
+        e.total_episodes ? `${e.total_episodes} episodes` : null,
+        ...(e.genres ?? []).slice(0, 4),
+        e.platform ? `Watched on ${e.platform}` : null,
+        dates || null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
+  async function patch(p, msg) {
+    try {
+      await update.mutateAsync({ id: e.id, patch: p });
+      toast.success(msg);
+    } catch (err) {
+      toast.error("Couldn't update: " + (err?.message ?? "error"));
+    }
+  }
+  async function onDelete() {
+    try {
+      await del.mutateAsync(e.id);
+      toast.success(`Removed “${e.title}” from your library`);
+      navigate({ to: "/library" });
+    } catch (err) {
+      toast.error("Couldn't delete: " + (err?.message ?? "error"));
+    }
+  }
+
+  const hasExt = ext.data && (ext.data.imdbRating || ext.data.rottenTomatoes || ext.data.metascore);
+
   return (
     <>
       <div
@@ -253,341 +317,315 @@ export default function TitleDetailScreen() {
             maxWidth: "1200px",
           }}
         >
-          {" "}
-          <section
-            style={{
-              position: "relative",
-              borderRadius: "24px",
-              overflow: "hidden",
-              minHeight: "360px",
-              padding: "36px",
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "32px",
-              alignItems: "flex-end",
-              background:
-                "linear-gradient(0deg, #0A0A0F 0%, rgba(10,10,15,.4) 55%, transparent 100%), radial-gradient(70% 90% at 80% 20%, rgba(29,78,216,.45), transparent 70%), radial-gradient(60% 80% at 20% 10%, rgba(193,18,31,.55), transparent 70%), #12131A",
-              border: "1px solid rgba(248,249,250,.06)",
-            }}
-          >
-            {" "}
-            <span className="ph" style={{ position: "absolute", top: "16px", right: "20px" }}>
-              BACKDROP · TMDB / ANILIST
-            </span>{" "}
-            <div
-              className="poster st"
-              style={{
-                width: "200px",
-                flex: "none",
-                background: "linear-gradient(165deg, #3a0d12, #0A0A0F 80%)",
-                boxShadow: "0 30px 60px -20px rgba(0,0,0,.8)",
-              }}
-            >
-              <span className="ph">POSTER</span>
-            </div>{" "}
-            <div
-              style={{ flex: "1 1 360px", display: "flex", flexDirection: "column", gap: "12px" }}
-            >
-              {" "}
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                <span
-                  className="badge"
-                  style={{
-                    background: "rgba(248,249,250,.1)",
-                    color: "#F8F9FA",
-                    border: "1px solid rgba(248,249,250,.4)",
-                  }}
-                >
-                  ✓ Completed
-                </span>
-                <span
-                  className="badge"
-                  style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}
-                >
-                  Anime · TV · 2006
-                </span>
-                <span
-                  className="badge"
-                  style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}
-                >
-                  Japanese · Sub
-                </span>
-                <span
-                  className="badge"
-                  style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}
-                >
-                  Sample
-                </span>
-              </div>{" "}
-              <h1
-                className="cz st"
-                style={{ margin: "0", fontSize: "52px", fontWeight: "900", lineHeight: "1.05" }}
-              >
-                Death Note
-              </h1>{" "}
-              <p style={{ margin: "0", fontSize: "15px", color: "#C9D1DC" }}>
-                Madhouse · 37 episodes · Psychological · Thriller · Mystery · Watched on Netflix ·
-                2–20 Sep 2026
-              </p>{" "}
-              <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginTop: "6px" }}>
-                <Link to="/add" className="btn btn-g">
-                  Edit entry
-                </Link>
-                <button className="btn btn-g">↻ Mark rewatching</button>
-                <button className="btn btn-g">Hide from friends</button>
-              </div>{" "}
-            </div>{" "}
-            <div
-              style={{
-                flex: "none",
-                textAlign: "center",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: "4px",
-                padding: "18px 26px",
-                borderRadius: "18px",
-                background: "rgba(10,10,15,.6)",
-                border: "1px solid rgba(212,175,55,.4)",
-              }}
-            >
-              {" "}
-              <span className="lbl" style={{ fontSize: "10px" }}>
-                Your rating
-              </span>{" "}
-              <span
-                className="bo"
+          {isLoading ? (
+            <>
+              <div className="wv-skel" style={{ height: "360px", borderRadius: "24px" }}></div>
+              <div className="wv-skel" style={{ height: "180px" }}></div>
+            </>
+          ) : null}
+          {!isLoading && !e ? (
+            <div className="wv-empty">
+              <b className="cz" style={{ fontSize: "22px", color: "#F8F9FA" }}>
+                Title not found
+              </b>
+              <span>It may have been deleted, or the link is incomplete.</span>
+              <Link to="/library" className="btn btn-p">
+                Back to your library
+              </Link>
+            </div>
+          ) : null}
+          {e ? (
+            <>
+              <section
                 style={{
-                  fontSize: "64px",
-                  color: "#D4AF37",
-                  lineHeight: "1",
-                  textShadow: "0 0 24px rgba(212,175,55,.5)",
+                  position: "relative",
+                  borderRadius: "24px",
+                  overflow: "hidden",
+                  minHeight: "360px",
+                  padding: "36px",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "32px",
+                  alignItems: "flex-end",
+                  background: `linear-gradient(0deg, #0A0A0F 0%, rgba(10,10,15,.55) 55%, rgba(10,10,15,.15) 100%)${
+                    e.backdrop_url ? `, url("${e.backdrop_url}") center / cover no-repeat` : ""
+                  }, radial-gradient(70% 90% at 80% 20%, rgba(29,78,216,.45), transparent 70%), radial-gradient(60% 80% at 20% 10%, rgba(193,18,31,.55), transparent 70%), #12131A`,
+                  border: "1px solid rgba(248,249,250,.06)",
                 }}
               >
-                9.5
-              </span>{" "}
-              <span style={{ fontSize: "13px", color: "#A8B2C1" }}>out of 10</span>{" "}
-            </div>{" "}
-          </section>{" "}
-          <section
-            className="glass"
-            style={{ padding: "26px", display: "flex", flexDirection: "column", gap: "20px" }}
-          >
-            {" "}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 className="lbl" style={{ margin: "0" }}>
-                Ratings breakdown
-              </h2>
-              <button className="chip" onClick={V.replay}>
-                Replay
-              </button>
-            </div>{" "}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
-                gap: "18px",
-              }}
-            >
-              {" "}
-              {(V.subs || []).map((s, __i4) => (
-                <Fragment key={__i4}>
-                  {" "}
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      gap: "8px",
-                    }}
-                  >
-                    {" "}
-                    <svg
-                      width="104"
-                      height="104"
-                      viewBox="0 0 104 104"
-                      role="img"
-                      aria-label={`${s.l} ${s.v} out of 10`}
-                    >
-                      <defs>
-                        <lineargradient id={`g${s.i}`} x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0" stopColor="#E63946"></stop>
-                          <stop offset="1" stopColor="#3A86FF"></stop>
-                        </lineargradient>
-                      </defs>
-                      <circle
-                        cx="52"
-                        cy="52"
-                        r="42"
-                        fill="none"
-                        stroke="#1B1D27"
-                        strokeWidth="9"
-                      ></circle>
-                      <circle
-                        className="ring"
-                        cx="52"
-                        cy="52"
-                        r="42"
-                        fill="none"
-                        stroke={`url(#g${s.i})`}
-                        strokeWidth="9"
-                        strokeLinecap="round"
-                        strokeDasharray={s.dash}
-                        transform="rotate(-90 52 52)"
-                      ></circle>
-                      <text
-                        x="52"
-                        y="60"
-                        textAnchor="middle"
-                        fill="#F8F9FA"
-                        fontFamily="Black Ops One, Impact, sans-serif"
-                        fontSize="24"
-                      >
-                        {s.v}
-                      </text>
-                    </svg>{" "}
-                    <span className="lbl" style={{ fontSize: "10px", textAlign: "center" }}>
-                      {s.l}
-                    </span>{" "}
-                  </div>{" "}
-                </Fragment>
-              ))}{" "}
-            </div>{" "}
-          </section>{" "}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-              gap: "20px",
-            }}
-          >
-            {" "}
-            <section
-              className="glass"
-              style={{
-                padding: "24px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "10px",
-                borderColor: "rgba(58,134,255,.35)",
-              }}
-            >
-              <h2 className="lbl" style={{ margin: "0", color: "#8FB6FF" }}>
-                What I liked
-              </h2>
-              <p style={{ margin: "0", fontSize: "16px", lineHeight: "1.6", color: "#E1E6EE" }}>
-                The cat-and-mouse mind games and how every episode ends on a hook. Two geniuses
-                trying to out-think each other is my exact thing.
-              </p>
-            </section>{" "}
-            <section
-              className="glass"
-              style={{
-                padding: "24px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "10px",
-                borderColor: "rgba(230,57,70,.35)",
-              }}
-            >
-              <h2 className="lbl" style={{ margin: "0", color: "#FF9AA2" }}>
-                What I didn't like
-              </h2>
-              <p style={{ margin: "0", fontSize: "16px", lineHeight: "1.6", color: "#E1E6EE" }}>
-                Second half pacing felt slower for me.
-              </p>
-            </section>{" "}
-          </div>{" "}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", alignItems: "stretch" }}>
-            {" "}
-            <section
-              className="glass"
-              style={{
-                flex: "1 1 380px",
-                padding: "24px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "14px",
-              }}
-            >
-              {" "}
-              <div
-                style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
-              >
-                <h2 className="lbl" style={{ margin: "0" }}>
-                  Favourite characters
-                </h2>
-                <Link
-                  to="/hall"
-                  className="lbl"
-                  style={{ fontSize: "10px", color: "#8FB6FF", textDecoration: "none" }}
+                <div
+                  className="poster st"
+                  style={{
+                    width: "200px",
+                    flex: "none",
+                    background: `linear-gradient(165deg, ${accentFor(e.title)}, #0A0A0F 80%)`,
+                    boxShadow: "0 30px 60px -20px rgba(0,0,0,.8)",
+                  }}
                 >
-                  In your Hall ›
-                </Link>
-              </div>{" "}
-              <div style={{ display: "flex", gap: "14px" }}>
-                {" "}
-                <div className="fig" style={{ width: "130px", height: "190px" }}>
-                  <div className="in">
-                    <div className="phf" style={{ flex: "1" }}>
-                      <span className="lbl" style={{ fontSize: "8px", lineHeight: "1.6" }}>
-                        IMG
-                        <br />
-                        Light Yagami
+                  {e.poster_url ? <img className="wv-img" src={e.poster_url} alt={`${e.title} poster`} /> : null}
+                  <span className="ph">POSTER</span>
+                </div>
+                <div style={{ flex: "1 1 360px", display: "flex", flexDirection: "column", gap: "12px" }}>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <span className="badge" style={{ background: badge.background, color: badge.color, border: badge.border }}>
+                      {badge.icon} {e.status}
+                    </span>
+                    <span className="badge" style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}>
+                      {[e.category, e.year].filter(Boolean).join(" · ")}
+                    </span>
+                    {e.original_language || e.watched_in ? (
+                      <span className="badge" style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}>
+                        {[e.original_language, e.watched_in].filter(Boolean).join(" · ")}
                       </span>
-                    </div>
-                    <b className="bo" style={{ fontSize: "11px", fontWeight: "400" }}>
-                      LIGHT YAGAMI
-                    </b>
-                  </div>
-                </div>{" "}
-                <div className="fig" style={{ width: "130px", height: "190px", opacity: ".8" }}>
-                  <div className="in">
-                    <div className="phf" style={{ flex: "1" }}>
-                      <span className="lbl" style={{ fontSize: "8px", lineHeight: "1.6" }}>
-                        IMG
-                        <br />L
+                    ) : null}
+                    {e.status === "Watching" && (e.season || e.episode) ? (
+                      <span className="badge" style={{ background: "rgba(58,134,255,.12)", color: "#8FB6FF" }}>
+                        {[e.season ? `S${e.season}` : null, e.episode ? `E${e.episode}` : null].filter(Boolean).join(" ")}
                       </span>
-                    </div>
-                    <b className="bo" style={{ fontSize: "11px", fontWeight: "400" }}>
-                      L
-                    </b>
+                    ) : null}
+                    {e.hidden_from_friends ? (
+                      <span className="badge" style={{ background: "rgba(193,18,31,.15)", color: "#FF9AA2" }}>
+                        Hidden from friends
+                      </span>
+                    ) : null}
                   </div>
-                </div>{" "}
-              </div>{" "}
-            </section>{" "}
-            <section
-              className="glass"
-              style={{
-                flex: "1 1 380px",
-                padding: "24px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "14px",
-              }}
-            >
-              {" "}
-              <div
-                style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
-              >
-                <h2 className="lbl" style={{ margin: "0" }}>
-                  Spoiler notes
-                </h2>
-                <button className="chip" onClick={V.toggleSpoil} aria-pressed={V.spoilP}>
-                  {V.spoilBtn}
-                </button>
-              </div>{" "}
-              <p
-                className={V.spoilCls}
-                style={{ margin: "0", fontSize: "16px", lineHeight: "1.6", color: "#E1E6EE" }}
-              >
-                Your private spoiler notes about the series appear here once revealed.
-              </p>{" "}
-              <span style={{ fontSize: "12px", color: "#A8B2C1" }}>
-                Friends never see spoiler notes unless you share them.
-              </span>{" "}
-            </section>{" "}
-          </div>{" "}
+                  <h1 className="cz st" style={{ margin: "0", fontSize: "52px", fontWeight: "900", lineHeight: "1.05" }}>
+                    {e.title}
+                  </h1>
+                  {metaLine ? <p style={{ margin: "0", fontSize: "15px", color: "#C9D1DC" }}>{metaLine}</p> : null}
+                  <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginTop: "6px" }}>
+                    <Link to="/add" search={{ id: e.id }} className="btn btn-g">
+                      Edit entry
+                    </Link>
+                    <button
+                      className="btn btn-g"
+                      onClick={() =>
+                        e.status === "Rewatching"
+                          ? patch({ status: "Completed" }, "Marked as completed")
+                          : patch({ status: "Rewatching", rewatch_count: (e.rewatch_count ?? 0) + 1 }, "Enjoy the rewatch!")
+                      }
+                    >
+                      {e.status === "Rewatching" ? "✓ Finish rewatch" : "↻ Mark rewatching"}
+                    </button>
+                    <button
+                      className="btn btn-g"
+                      onClick={() =>
+                        patch(
+                          { hidden_from_friends: !e.hidden_from_friends },
+                          e.hidden_from_friends ? "Friends can see this again" : "Hidden from friends",
+                        )
+                      }
+                    >
+                      {e.hidden_from_friends ? "Show to friends" : "Hide from friends"}
+                    </button>
+                    {confirmDel ? (
+                      <>
+                        <button className="btn btn-d" onClick={onDelete} disabled={del.isPending}>
+                          {del.isPending ? "Deleting…" : "Yes, delete"}
+                        </button>
+                        <button className="btn btn-g" onClick={() => setConfirmDel(false)}>
+                          Keep it
+                        </button>
+                      </>
+                    ) : (
+                      <button className="btn btn-d" onClick={() => setConfirmDel(true)}>
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    flex: "none",
+                    textAlign: "center",
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: "4px",
+                    padding: "18px 26px",
+                    borderRadius: "18px",
+                    background: "rgba(10,10,15,.6)",
+                    border: "1px solid rgba(212,175,55,.4)",
+                  }}
+                >
+                  <span className="lbl" style={{ fontSize: "10px" }}>
+                    Your rating
+                  </span>
+                  <span
+                    className="bo"
+                    style={{ fontSize: "64px", color: "#D4AF37", lineHeight: "1", textShadow: "0 0 24px rgba(212,175,55,.5)" }}
+                  >
+                    {fmtRating(e.rating)}
+                  </span>
+                  <span style={{ fontSize: "13px", color: "#A8B2C1" }}>{e.rating == null ? "not rated yet" : "out of 10"}</span>
+                </div>
+              </section>
+              {tmdbId ? (
+                <section style={{ display: "flex", flexWrap: "wrap", gap: "14px", alignItems: "stretch" }}>
+                  {ext.isLoading ? (
+                    <>
+                      <div className="wv-skel" style={{ width: "140px", height: "84px" }}></div>
+                      <div className="wv-skel" style={{ width: "140px", height: "84px" }}></div>
+                    </>
+                  ) : null}
+                  {hasExt ? (
+                    <>
+                      <RatingTile label="You" value={fmtRating(e.rating)} sub="your rating" color="#D4AF37" />
+                      {ext.data.imdbRating ? (
+                        <RatingTile
+                          label="IMDb"
+                          value={ext.data.imdbRating}
+                          sub={ext.data.imdbVotes ? `${ext.data.imdbVotes} votes` : null}
+                          color="#F5C518"
+                        />
+                      ) : null}
+                      {ext.data.rottenTomatoes ? (
+                        <RatingTile label="Rotten Tomatoes" value={ext.data.rottenTomatoes} sub="critics" color="#FF6B57" />
+                      ) : null}
+                      {ext.data.metascore ? (
+                        <RatingTile label="Metascore" value={ext.data.metascore} sub="out of 100" color="#8FD18F" />
+                      ) : null}
+                      <span style={{ alignSelf: "flex-end", fontSize: "11px", color: "#7D8796" }}>Ratings via OMDb</span>
+                    </>
+                  ) : null}
+                </section>
+              ) : null}
+              {subs.length ? (
+                <section className="glass" style={{ padding: "26px", display: "flex", flexDirection: "column", gap: "20px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <h2 className="lbl" style={{ margin: "0" }}>
+                      Ratings breakdown
+                    </h2>
+                    <button
+                      className="chip"
+                      onClick={() => {
+                        setTick(0);
+                        setTimeout(() => setTick(1), 60);
+                      }}
+                    >
+                      Replay
+                    </button>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "18px" }}>
+                    {subs.map((s) => (
+                      <div key={s.l} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+                        <svg width="104" height="104" viewBox="0 0 104 104" role="img" aria-label={`${s.l} ${s.v} out of 10`}>
+                          <defs>
+                            <linearGradient id={`g${s.i}`} x1="0" y1="0" x2="1" y2="1">
+                              <stop offset="0" stopColor="#E63946"></stop>
+                              <stop offset="1" stopColor="#3A86FF"></stop>
+                            </linearGradient>
+                          </defs>
+                          <circle cx="52" cy="52" r="42" fill="none" stroke="#1B1D27" strokeWidth="9"></circle>
+                          <circle
+                            className="ring"
+                            cx="52"
+                            cy="52"
+                            r="42"
+                            fill="none"
+                            stroke={`url(#g${s.i})`}
+                            strokeWidth="9"
+                            strokeLinecap="round"
+                            strokeDasharray={s.dash}
+                            transform="rotate(-90 52 52)"
+                          ></circle>
+                          <text x="52" y="60" textAnchor="middle" fill="#F8F9FA" fontFamily="Black Ops One, Impact, sans-serif" fontSize="24">
+                            {s.v}
+                          </text>
+                        </svg>
+                        <span className="lbl" style={{ fontSize: "10px", textAlign: "center" }}>
+                          {s.l}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+              {e.liked_text || e.disliked_text ? (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "20px" }}>
+                  <section
+                    className="glass"
+                    style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "10px", borderColor: "rgba(58,134,255,.35)" }}
+                  >
+                    <h2 className="lbl" style={{ margin: "0", color: "#8FB6FF" }}>
+                      What I liked
+                    </h2>
+                    <p style={{ margin: "0", fontSize: "16px", lineHeight: "1.6", color: "#E1E6EE", whiteSpace: "pre-line" }}>
+                      {e.liked_text || "—"}
+                    </p>
+                  </section>
+                  <section
+                    className="glass"
+                    style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "10px", borderColor: "rgba(230,57,70,.35)" }}
+                  >
+                    <h2 className="lbl" style={{ margin: "0", color: "#FF9AA2" }}>
+                      What I didn't like
+                    </h2>
+                    <p style={{ margin: "0", fontSize: "16px", lineHeight: "1.6", color: "#E1E6EE", whiteSpace: "pre-line" }}>
+                      {e.disliked_text || "—"}
+                    </p>
+                  </section>
+                </div>
+              ) : null}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", alignItems: "stretch" }}>
+                <section className="glass" style={{ flex: "1 1 380px", padding: "24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <h2 className="lbl" style={{ margin: "0" }}>
+                      Favourite characters
+                    </h2>
+                    <Link to="/hall" className="lbl" style={{ fontSize: "10px", color: "#8FB6FF", textDecoration: "none" }}>
+                      In your Hall ›
+                    </Link>
+                  </div>
+                  {chars.length === 0 ? (
+                    <span style={{ fontSize: "14px", color: "#A8B2C1" }}>
+                      None picked yet — <Link to="/add" search={{ id: e.id }}>edit the entry</Link> to choose favourites.
+                    </span>
+                  ) : null}
+                  <div style={{ display: "flex", gap: "14px", flexWrap: "wrap" }}>
+                    {chars.map((c, k) => (
+                      <div key={c.name} className="fig" style={{ width: "130px", height: "190px", opacity: k === 0 ? 1 : 0.85 }}>
+                        <div className="in">
+                          <div className="phf" style={{ flex: "1" }}>
+                            {c.image_url ? <img className="wv-img" src={c.image_url} alt="" loading="lazy" /> : null}
+                            {c.image_url ? null : (
+                              <span className="lbl" style={{ fontSize: "8px", lineHeight: "1.6" }}>
+                                IMG
+                                <br />
+                                {c.name}
+                              </span>
+                            )}
+                          </div>
+                          <b className="bo" style={{ fontSize: "11px", fontWeight: "400" }}>
+                            {c.name.toUpperCase()}
+                          </b>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+                <section className="glass" style={{ flex: "1 1 380px", padding: "24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <h2 className="lbl" style={{ margin: "0" }}>
+                      Spoiler notes
+                    </h2>
+                    {e.spoiler_notes ? (
+                      <button className="chip" onClick={() => setShow(!show)} aria-pressed={String(show)}>
+                        {show ? "Hide" : "Reveal"}
+                      </button>
+                    ) : null}
+                  </div>
+                  <p
+                    className={e.spoiler_notes && !show ? "spoil" : ""}
+                    style={{ margin: "0", fontSize: "16px", lineHeight: "1.6", color: "#E1E6EE", whiteSpace: "pre-line" }}
+                  >
+                    {e.spoiler_notes || "No spoiler notes for this title."}
+                  </p>
+                  <span style={{ fontSize: "12px", color: "#A8B2C1" }}>Friends never see spoiler notes unless you share them.</span>
+                </section>
+              </div>
+            </>
+          ) : null}
         </main>{" "}
       </div>
     </>

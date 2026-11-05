@@ -1,7 +1,13 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
-import { Link } from "@tanstack/react-router";
+import { Fragment, useEffect, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useMe } from "@/lib/session";
+import { useEntries, downloadJson, getSubs, getChars } from "@/lib/entries";
+import { deleteMyAccount } from "@/lib/admin.functions";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./settings.css";
 
@@ -29,12 +35,12 @@ class Logic extends DCLogic {
     };
     return {
       root: m && s.t.motion ? "wv" : "wv rm",
-      isPriv: s.vis === "private",
-      isFri: s.vis === "friends",
-      privCls: s.vis === "private" ? "opt on" : "opt",
-      friCls: s.vis === "friends" ? "opt on" : "opt",
-      toPriv: () => this.setState({ vis: "private" }),
-      toFri: () => this.setState({ vis: "friends" }),
+      isPriv: this.props.vis === "private",
+      isFri: this.props.vis === "friends",
+      privCls: this.props.vis === "private" ? "opt on" : "opt",
+      friCls: this.props.vis === "friends" ? "opt on" : "opt",
+      toPriv: () => (this.props.setVis as any)?.("private"),
+      toFri: () => (this.props.setVis as any)?.("friends"),
       privT: [
         mk(
           "hideNew",
@@ -60,8 +66,105 @@ class Logic extends DCLogic {
   }
 }
 
+function csvCell(v: unknown) {
+  const s = v == null ? "" : Array.isArray(v) ? v.join("; ") : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
 export default function SettingsScreen() {
-  const V = useDC(Logic);
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { me } = useMe();
+  const { data: entries = [] } = useEntries();
+  const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => {
+    if (me) {
+      setName(me.displayName === "there" ? "" : me.displayName);
+      setUsername(me.username ?? "");
+    }
+  }, [me?.id]);
+
+  async function setVis(vis: "private" | "friends") {
+    if (!me || me.visibility === vis) return;
+    const { error } = await supabase.from("profiles").update({ visibility: vis }).eq("id", me.id);
+    if (error) return toast.error("Couldn't change visibility: " + error.message);
+    qc.invalidateQueries({ queryKey: ["me"] });
+    toast.success(vis === "private" ? "Your library is now private" : "Accepted friends can now see your library");
+  }
+
+  async function saveProfile() {
+    if (!me) return;
+    const u = username.trim().replace(/^@/, "").toLowerCase();
+    if (u && !/^[a-z0-9_.]{3,20}$/.test(u))
+      return toast.error("Username: 3–20 letters, numbers, dots or underscores.");
+    setSavingProfile(true);
+    const { error } = await supabase
+      .from("profiles")
+      .update({ display_name: name.trim() || null, username: u || null })
+      .eq("id", me.id);
+    setSavingProfile(false);
+    if (error)
+      return toast.error(
+        error.code === "23505" ? "That username is taken — try another." : "Couldn't save: " + error.message,
+      );
+    qc.invalidateQueries({ queryKey: ["me"] });
+    toast.success("Profile saved");
+  }
+
+  function exportJson() {
+    if (!entries.length) return toast.info("Nothing to export yet — log a title first.");
+    downloadJson(`watchverse-entries-${new Date().toISOString().slice(0, 10)}.json`, entries);
+  }
+  function exportCsv() {
+    if (!entries.length) return toast.info("Nothing to export yet — log a title first.");
+    const cols = ["title", "category", "format", "year", "original_language", "status", "rating", "genres", "tags", "platform", "season", "episode", "started_at", "finished_at", "liked_text", "disliked_text"];
+    const csv = [cols.join(","), ...entries.map((e: any) => cols.map((c) => csvCell(e[c])).join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `watchverse-entries-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+  }
+  function exportTaste() {
+    if (!entries.length) return toast.info("Nothing to export yet — log a title first.");
+    downloadJson(`watchverse-taste-profile.json`, {
+      about: "My WATCHVERSE taste profile — suggest what I should watch next, spoiler-free.",
+      titles: entries.map((e) => ({
+        title: e.title,
+        type: [e.category, e.format].filter(Boolean).join(" / "),
+        year: e.year,
+        language: e.original_language,
+        status: e.status,
+        rating: e.rating,
+        sub_ratings: getSubs(e),
+        genres: [...(e.genres ?? []), ...(e.tags ?? [])],
+        liked: e.liked_text,
+        disliked: e.disliked_text,
+        favourite_characters: getChars(e).map((c) => c.name),
+      })),
+    });
+  }
+  async function signOut() {
+    await supabase.auth.signOut();
+    qc.clear();
+    navigate({ to: "/" });
+  }
+  async function deleteAccount() {
+    try {
+      await deleteMyAccount();
+      await supabase.auth.signOut();
+      qc.clear();
+      toast.success("Your account was deleted.");
+      navigate({ to: "/" });
+    } catch (err: any) {
+      toast.error(err?.message ?? "Couldn't delete the account.");
+    }
+  }
+
+  const V = useDC(Logic, { vis: me?.visibility ?? "private", setVis });
   return (
     <>
       <div
@@ -334,9 +437,11 @@ export default function SettingsScreen() {
                       fontSize: "30px",
                     }}
                   >
-                    P
+                    {(me?.displayName?.[0] ?? "?").toUpperCase()}
                   </span>{" "}
-                  <button className="btn btn-g">Upload photo</button>{" "}
+                  <button className="btn btn-g" onClick={() => toast.info("Profile photos are coming in the next update.")}>
+                    Upload photo
+                  </button>{" "}
                   <span
                     className="badge"
                     style={{
@@ -345,8 +450,12 @@ export default function SettingsScreen() {
                       border: "1px solid rgba(212,175,55,.5)",
                     }}
                   >
-                    Owner
+                    {me?.role === "owner" ? "Owner" : "Member"}
                   </span>{" "}
+                  <span style={{ fontSize: "13px", color: "#A8B2C1" }}>{me?.email}</span>
+                  <button className="btn btn-g" style={{ marginLeft: "auto" }} onClick={signOut}>
+                    Sign out
+                  </button>{" "}
                 </div>{" "}
                 <div
                   style={{
@@ -358,16 +467,17 @@ export default function SettingsScreen() {
                   {" "}
                   <label className="fl">
                     Display name
-                    <input className="inp" defaultValue="Phani" />
+                    <input className="inp" value={name} onChange={(e) => setName(e.target.value)} placeholder="What friends call you" />
                   </label>{" "}
                   <label className="fl">
                     Username
-                    <input className="inp" defaultValue="@phani" />
+                    <input className="inp" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. phani" />
                   </label>{" "}
-                  <label className="fl" style={{ gridColumn: "1 / -1" }}>
-                    Bio
-                    <input className="inp" placeholder="One line about what you love to watch" />
-                  </label>{" "}
+                  <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end" }}>
+                    <button className={"btn btn-p" + (savingProfile ? " wv-busy" : "")} onClick={saveProfile}>
+                      {savingProfile ? "Saving…" : "Save profile"}
+                    </button>
+                  </div>{" "}
                 </div>{" "}
               </section>{" "}
               <section
@@ -487,10 +597,12 @@ export default function SettingsScreen() {
                   into an AI chat for deeper suggestions.
                 </p>{" "}
                 <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-                  <button className="btn btn-g">Export JSON</button>
-                  <button className="btn btn-g">Export CSV</button>
-                  <button className="btn btn-p">Export taste profile</button>
-                  <button className="btn btn-g">Import entries</button>
+                  <button className="btn btn-g" onClick={exportJson}>Export JSON</button>
+                  <button className="btn btn-g" onClick={exportCsv}>Export CSV</button>
+                  <button className="btn btn-p" onClick={exportTaste}>Export taste profile</button>
+                  <button className="btn btn-g" onClick={() => toast.info("Importing entries is coming in a later update.")}>
+                    Import entries
+                  </button>
                 </div>{" "}
               </section>{" "}
               <section
@@ -515,7 +627,18 @@ export default function SettingsScreen() {
                     Deleting your account removes your library permanently.
                   </p>
                 </div>{" "}
-                <button className="btn btn-d">Delete account</button>{" "}
+                {me?.role === "owner" ? (
+                  <span style={{ fontSize: "13px", color: "#A8B2C1", maxWidth: "260px" }}>
+                    The owner account can't be deleted from here.
+                  </span>
+                ) : confirmDelete ? (
+                  <div style={{ display: "flex", gap: "10px" }}>
+                    <button className="btn btn-d" onClick={deleteAccount}>Yes, delete forever</button>
+                    <button className="btn btn-g" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                  </div>
+                ) : (
+                  <button className="btn btn-d" onClick={() => setConfirmDelete(true)}>Delete account</button>
+                )}{" "}
               </section>{" "}
             </div>{" "}
           </div>{" "}

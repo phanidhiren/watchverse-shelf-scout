@@ -1,7 +1,10 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
-import { Link } from "@tanstack/react-router";
+import { Fragment, useEffect, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useSession } from "@/lib/session";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./auth.css";
 
@@ -27,8 +30,99 @@ class Logic extends DCLogic {
   }
 }
 
+function friendlyAuthError(msg = "") {
+  const m = msg.toLowerCase();
+  if (m.includes("invalid login")) return "Wrong email or password.";
+  if (m.includes("email not confirmed")) return "Please confirm your email first — check your inbox.";
+  if (m.includes("invalid_invite")) return "That invite code isn't valid or was already used.";
+  if (m.includes("consent_required")) return "Please tick the owner-visibility checkbox.";
+  if (m.includes("already registered") || m.includes("already been registered"))
+    return "That email already has an account — try signing in.";
+  if (m.includes("password") && m.includes("characters")) return "Password must be at least 6 characters.";
+  if (m.includes("database error saving new user"))
+    return "Sign-up was refused — check your invite code and the checkbox.";
+  if (m.includes("banned")) return "This account has been suspended by the site owner.";
+  return msg || "Something went wrong. Please try again.";
+}
+
 export default function AuthScreen() {
   const V = useDC(Logic);
+  const navigate = useNavigate();
+  const { user, loading } = useSession();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [invite, setInvite] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  // Already signed in → straight to the dashboard.
+  useEffect(() => {
+    if (!loading && user) navigate({ to: "/dashboard" });
+  }, [user, loading, navigate]);
+
+  async function signIn(e?: { preventDefault?: () => void }) {
+    e?.preventDefault?.();
+    if (!email || !password) return toast.error("Enter your email and password.");
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    setBusy(false);
+    if (error) return toast.error(friendlyAuthError(error.message));
+    toast.success("Welcome back!");
+    navigate({ to: "/dashboard" });
+  }
+
+  async function signUp(e?: { preventDefault?: () => void }) {
+    e?.preventDefault?.();
+    if (!name.trim()) return toast.error("Tell us what friends call you.");
+    if (!email || !password) return toast.error("Enter an email and a password.");
+    if (password.length < 6) return toast.error("Password must be at least 6 characters.");
+    if (!consent) return toast.error("Please tick the owner-visibility checkbox.");
+    setBusy(true);
+    const code = invite.trim().toUpperCase();
+    const { data: ok, error: checkErr } = await supabase.rpc("check_invite", { _code: code });
+    if (checkErr || ok !== true) {
+      setBusy(false);
+      return toast.error(friendlyAuthError("INVALID_INVITE"));
+    }
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        emailRedirectTo: `${window.location.origin}/dashboard`,
+        data: { display_name: name.trim(), invite_code: code, consent: true },
+      },
+    });
+    setBusy(false);
+    if (error) return toast.error(friendlyAuthError(error.message));
+    if (data.session) {
+      toast.success("Your library is ready!");
+      navigate({ to: "/dashboard" });
+    } else {
+      setSentTo(email.trim());
+      toast.success("Almost there — check your email to confirm your account.");
+    }
+  }
+
+  async function google() {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/dashboard` },
+    });
+    if (error) toast.info("Google sign-in isn't set up yet — use email for now.");
+  }
+
+  async function forgot(e: { preventDefault: () => void }) {
+    e.preventDefault();
+    if (!email) return toast.error("Type your email above first, then tap “Forgot password?”.");
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/settings`,
+    });
+    if (error) return toast.error(friendlyAuthError(error.message));
+    toast.success("Password reset link sent — check your email.");
+  }
+
   return (
     <>
       <div
@@ -197,7 +291,25 @@ export default function AuthScreen() {
                 Sign up
               </button>{" "}
             </div>{" "}
-            <button className="btn btn-g" style={{ width: "100%" }}>
+            {sentTo ? (
+              <p
+                role="status"
+                style={{
+                  margin: "0",
+                  padding: "14px",
+                  borderRadius: "12px",
+                  background: "rgba(58,134,255,.12)",
+                  border: "1px solid rgba(58,134,255,.45)",
+                  color: "#C9D1DC",
+                  fontSize: "14px",
+                  lineHeight: "1.5",
+                }}
+              >
+                We sent a confirmation link to <b style={{ color: "#F8F9FA" }}>{sentTo}</b>. Open it,
+                then come back and sign in.
+              </p>
+            ) : null}{" "}
+            <button className="btn btn-g" style={{ width: "100%" }} onClick={google}>
               <svg
                 width="18"
                 height="18"
@@ -224,20 +336,26 @@ export default function AuthScreen() {
                 {" "}
                 <label className="fl">
                   Name
-                  <input className="inp" placeholder="What friends call you" />
+                  <input className="inp" placeholder="What friends call you" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
                 </label>{" "}
               </>
             ) : null}{" "}
             <label className="fl">
               Email
-              <input className="inp" type="email" placeholder="you@example.com" />
+              <input className="inp" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
             </label>{" "}
             <label className="fl">
               Password
               <input
                 className="inp"
                 type="password"
-                placeholder="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") (V.isUp ? signUp : signIn)();
+                }}
+                autoComplete={V.isUp ? "new-password" : "current-password"}
               />
             </label>{" "}
             {V.isUp ? (
@@ -248,6 +366,8 @@ export default function AuthScreen() {
                   <input
                     className="inp"
                     placeholder="e.g. WV-7K2Q-RED"
+                    value={invite}
+                    onChange={(e) => setInvite(e.target.value.toUpperCase())}
                     style={{
                       fontFamily: "'Black Ops One', Impact, sans-serif",
                       letterSpacing: ".14em",
@@ -272,6 +392,8 @@ export default function AuthScreen() {
                   {" "}
                   <input
                     type="checkbox"
+                    checked={consent}
+                    onChange={(e) => setConsent(e.target.checked)}
                     style={{
                       width: "20px",
                       height: "20px",
@@ -289,10 +411,19 @@ export default function AuthScreen() {
             {V.isIn ? (
               <>
                 {" "}
-                <Link to="/dashboard" className="btn btn-p" style={{ width: "100%" }}>
-                  Sign in
-                </Link>{" "}
-                <a href="#" style={{ fontSize: "14px", textAlign: "center", color: "#8FB6FF" }}>
+                <button
+                  className={"btn btn-p" + (busy ? " wv-busy" : "")}
+                  style={{ width: "100%" }}
+                  onClick={signIn}
+                  disabled={busy}
+                >
+                  {busy ? "Signing in…" : "Sign in"}
+                </button>{" "}
+                <a
+                  href="#"
+                  onClick={forgot}
+                  style={{ fontSize: "14px", textAlign: "center", color: "#8FB6FF" }}
+                >
                   Forgot password?
                 </a>{" "}
               </>
@@ -300,9 +431,17 @@ export default function AuthScreen() {
             {V.isUp ? (
               <>
                 {" "}
-                <Link to="/dashboard" className="btn btn-p" style={{ width: "100%" }}>
-                  Create my library
-                </Link>{" "}
+                <button
+                  className={"btn btn-p" + (busy ? " wv-busy" : "")}
+                  style={{ width: "100%" }}
+                  onClick={signUp}
+                  disabled={busy}
+                >
+                  {busy ? "Creating…" : "Create my library"}
+                </button>{" "}
+                <span style={{ fontSize: "12px", color: "#A8B2C1", textAlign: "center" }}>
+                  The very first account becomes the owner and doesn't need an invite code.
+                </span>{" "}
               </>
             ) : null}{" "}
           </div>{" "}

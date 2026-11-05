@@ -377,6 +377,9 @@ export default function FriendsScreen() {
               <h1 className="cz" style={{ margin: "6px 0 0", fontSize: "36px", fontWeight: "700" }}>
                 Friends
               </h1>
+              <span className="wv-soon" style={{ marginTop: "10px" }}>
+                ✦ Preview · coming in the next update — sample data for now
+              </span>
             </div>{" "}
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
               <span

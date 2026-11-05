@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import SuggestScreen from "@/screens/Suggest";
+import { AuthGate } from "@/lib/session";
 
 export const Route = createFileRoute("/suggest")({
   head: () => ({
@@ -12,5 +13,9 @@ export const Route = createFileRoute("/suggest")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: SuggestScreen,
+  component: () => (
+    <AuthGate>
+      <SuggestScreen />
+    </AuthGate>
+  ),
 });

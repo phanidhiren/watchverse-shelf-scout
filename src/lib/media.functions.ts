@@ -1,0 +1,156 @@
+import { createServerFn } from "@tanstack/react-start";
+
+/*
+ * TMDB + OMDb lookups run on the server so TMDB_API_KEY / OMDB_API_KEY
+ * (Lovable project secrets) never reach the browser.
+ */
+
+export type TmdbHit = {
+  source: "tmdb";
+  externalId: string; // "movie:123" | "tv:456"
+  title: string;
+  year: number | null;
+  kind: "movie" | "tv";
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  overview: string;
+  originalLanguage: string | null;
+};
+
+export type TmdbDetails = {
+  genres: string[];
+  originalLanguage: string | null;
+  imdbId: string | null;
+  totalEpisodes: number | null;
+  totalSeasons: number | null;
+  runtime: number | null;
+  backdropUrl: string | null;
+  posterUrl: string | null;
+  characters: { name: string; image_url: string | null; source_id: string }[];
+};
+
+export type ExternalRatings = {
+  imdbRating: string | null;
+  imdbVotes: string | null;
+  rottenTomatoes: string | null;
+  metascore: string | null;
+};
+
+const IMG = "https://image.tmdb.org/t/p";
+
+function tmdbKey() {
+  const key = process.env["TMDB_API_KEY"];
+  if (!key) throw new Error("TMDB_KEY_MISSING");
+  return key;
+}
+
+async function tmdb(path: string, params: Record<string, string> = {}) {
+  const url = new URL(`https://api.themoviedb.org/3${path}`);
+  url.searchParams.set("api_key", tmdbKey());
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  const res = await fetch(url);
+  if (res.status === 401) throw new Error("TMDB_KEY_INVALID");
+  if (!res.ok) throw new Error(`TMDB_ERROR_${res.status}`);
+  return res.json();
+}
+
+export const tmdbSearch = createServerFn({ method: "GET" })
+  .validator((d: { q: string }) => ({ q: String(d?.q ?? "").slice(0, 120) }))
+  .handler(async ({ data }): Promise<{ ok: true; hits: TmdbHit[] } | { ok: false; reason: string }> => {
+    if (data.q.trim().length < 2) return { ok: true, hits: [] };
+    try {
+      const json = await tmdb("/search/multi", { query: data.q, include_adult: "false", page: "1" });
+      const hits: TmdbHit[] = (json.results ?? [])
+        .filter((r: any) => r.media_type === "movie" || r.media_type === "tv")
+        .slice(0, 8)
+        .map((r: any) => {
+          const date: string = r.release_date || r.first_air_date || "";
+          return {
+            source: "tmdb" as const,
+            externalId: `${r.media_type}:${r.id}`,
+            title: r.title || r.name || "Untitled",
+            year: date ? Number(date.slice(0, 4)) : null,
+            kind: r.media_type,
+            posterUrl: r.poster_path ? `${IMG}/w342${r.poster_path}` : null,
+            backdropUrl: r.backdrop_path ? `${IMG}/w1280${r.backdrop_path}` : null,
+            overview: r.overview ?? "",
+            originalLanguage: r.original_language ?? null,
+          };
+        });
+      return { ok: true, hits };
+    } catch (e) {
+      return { ok: false, reason: e instanceof Error ? e.message : "TMDB_ERROR" };
+    }
+  });
+
+export const tmdbDetails = createServerFn({ method: "GET" })
+  .validator((d: { externalId: string }) => {
+    const m = /^(movie|tv):(\d+)$/.exec(String(d?.externalId ?? ""));
+    if (!m) throw new Error("Bad id");
+    return { kind: m[1] as "movie" | "tv", id: m[2] };
+  })
+  .handler(async ({ data }): Promise<TmdbDetails | null> => {
+    try {
+      const append = data.kind === "tv" ? "external_ids,aggregate_credits" : "credits";
+      const j = await tmdb(`/${data.kind}/${data.id}`, { append_to_response: append });
+      const cast: any[] =
+        data.kind === "tv" ? (j.aggregate_credits?.cast ?? []) : (j.credits?.cast ?? []);
+      const characters = cast.slice(0, 10).map((c: any) => ({
+        name:
+          (data.kind === "tv" ? c.roles?.[0]?.character : c.character) || c.name || "Unknown",
+        image_url: c.profile_path ? `${IMG}/w300${c.profile_path}` : null,
+        source_id: `tmdb-person:${c.id}`,
+      }));
+      return {
+        genres: (j.genres ?? []).map((g: any) => g.name),
+        originalLanguage: j.original_language ?? null,
+        imdbId: data.kind === "movie" ? (j.imdb_id ?? null) : (j.external_ids?.imdb_id ?? null),
+        totalEpisodes: data.kind === "tv" ? (j.number_of_episodes ?? null) : null,
+        totalSeasons: data.kind === "tv" ? (j.number_of_seasons ?? null) : null,
+        runtime: data.kind === "movie" ? (j.runtime ?? null) : (j.episode_run_time?.[0] ?? null),
+        backdropUrl: j.backdrop_path ? `${IMG}/w1280${j.backdrop_path}` : null,
+        posterUrl: j.poster_path ? `${IMG}/w342${j.poster_path}` : null,
+        characters,
+      };
+    } catch {
+      return null;
+    }
+  });
+
+/** IMDb / Rotten Tomatoes / Metascore via OMDb, looked up by IMDb id. */
+export const externalRatings = createServerFn({ method: "GET" })
+  .validator((d: { imdbId?: string | null; tmdbExternalId?: string | null }) => ({
+    imdbId: d?.imdbId && /^tt\d+$/.test(d.imdbId) ? d.imdbId : null,
+    tmdbExternalId:
+      d?.tmdbExternalId && /^(movie|tv):\d+$/.test(d.tmdbExternalId) ? d.tmdbExternalId : null,
+  }))
+  .handler(async ({ data }): Promise<ExternalRatings | null> => {
+    const omdbKey = process.env["OMDB_API_KEY"];
+    if (!omdbKey) return null;
+    let imdbId = data.imdbId;
+    try {
+      if (!imdbId && data.tmdbExternalId) {
+        const [kind, id] = data.tmdbExternalId.split(":");
+        const ext = await tmdb(`/${kind}/${id}/external_ids`);
+        imdbId = ext.imdb_id ?? null;
+      }
+      if (!imdbId) return null;
+      const url = new URL("https://www.omdbapi.com/");
+      url.searchParams.set("i", imdbId);
+      url.searchParams.set("apikey", omdbKey);
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const j = await res.json();
+      if (j.Response === "False") return null;
+      const rt = (j.Ratings ?? []).find((r: any) => r.Source === "Rotten Tomatoes")?.Value ?? null;
+      const clean = (v: unknown) => (typeof v === "string" && v !== "N/A" ? v : null);
+      return {
+        imdbRating: clean(j.imdbRating),
+        imdbVotes: clean(j.imdbVotes),
+        rottenTomatoes: rt,
+        metascore: clean(j.Metascore),
+      };
+    } catch {
+      return null;
+    }
+  });

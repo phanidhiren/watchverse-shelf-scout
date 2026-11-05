@@ -1,7 +1,9 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
+import { Fragment, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
+import { useMe, greeting } from "@/lib/session";
+import { useEntries, getChars, metaLine, fmtRating, accentFor } from "@/lib/entries";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./dashboard.css";
 
@@ -12,18 +14,13 @@ class Logic extends DCLogic {
   }
   renderVals() {
     const m = this.props.motion ?? true;
-    const recent = [
-      ["Solo Leveling", "Anime · 2024", 10, "#3b2a6b"],
-      ["Catch Me If You Can", "Movie · 2002", 10, "#6b4a12"],
-      ["RRR", "Movie · Telugu · 2022", 9, "#8a5a14"],
-      ["Parasite", "Movie · Korean · 2019", 9, "#1f4a3a"],
-      ["Planet Earth II", "Documentary · 2016", 9, "#1a4a2a"],
-      ["Inception", "Movie · 2010", 8.5, "#1a3a5a"],
-    ].map((r, k) => ({
-      title: r[0],
-      meta: r[1],
-      r: r[2],
-      c: r[3],
+    const recent = ((this.props.recent as any[]) ?? []).map((e, k) => ({
+      id: e.id,
+      title: e.title,
+      meta: metaLine(e),
+      r: fmtRating(e.rating),
+      c: accentFor(e.title),
+      img: e.poster_url,
       d: (k * 0.06).toFixed(2) + "s",
     }));
     return {
@@ -43,8 +40,45 @@ class Logic extends DCLogic {
   }
 }
 
+const RATED_TO_UNLOCK = 5;
+
 export default function DashboardScreen() {
-  const V = useDC(Logic);
+  const { me } = useMe();
+  const { data: entries = [], isLoading } = useEntries();
+  const D = useMemo(() => {
+    const rated = entries.filter((e) => e.rating != null);
+    const avg = rated.length
+      ? (rated.reduce((a, e) => a + Number(e.rating), 0) / rated.length).toFixed(1)
+      : "—";
+    const watching = entries.filter((e) => e.status === "Watching" || e.status === "Rewatching");
+    // Hero figures: favourite characters from the highest-rated titles.
+    const figs: { name: string; title: string; img: string | null }[] = [];
+    for (const e of [...rated].sort((a, b) => Number(b.rating) - Number(a.rating))) {
+      for (const c of getChars(e)) {
+        if (figs.length < 3 && !figs.some((f) => f.name === c.name))
+          figs.push({ name: c.name, title: e.title, img: c.image_url ?? null });
+      }
+    }
+    const unlocked = rated.length >= RATED_TO_UNLOCK;
+    const first = watching[0];
+    let line = "Log your first title and your Hall of Characters starts filling up.";
+    if (entries.length) {
+      const prog = first
+        ? `You're on ${first.season ? `Season ${first.season}, ` : ""}${
+            first.episode ? `Episode ${first.episode}` : "your latest episode"
+          } of ${first.title}. `
+        : "";
+      line = unlocked
+        ? `${prog}Your Hall has ${figs.length} figure${figs.length === 1 ? "" : "s"} standing guard.`
+        : `${prog}Rate ${RATED_TO_UNLOCK - rated.length} more title${
+            RATED_TO_UNLOCK - rated.length === 1 ? "" : "s"
+          } to summon your characters.`;
+    }
+    return { rated, avg, watching, figs, unlocked, line };
+  }, [entries]);
+  const V = useDC(Logic, { recent: entries.slice(0, 6) });
+  // Fig slots ordered #2, #1, #3 like the design.
+  const slots = [1, 0, 2].map((rank) => ({ rank, f: D.unlocked ? D.figs[rank] : undefined }));
   return (
     <>
       <div
@@ -299,7 +333,7 @@ export default function DashboardScreen() {
                 className="cz st"
                 style={{ margin: "0", fontSize: "40px", fontWeight: "700", lineHeight: "1.15" }}
               >
-                Evening, Phani
+                {greeting()}, {me?.displayName ?? "there"}
               </h1>{" "}
               <p
                 style={{
@@ -310,8 +344,7 @@ export default function DashboardScreen() {
                   maxWidth: "420px",
                 }}
               >
-                You're on Season 2, Episode 14 of The Mentalist. Your Hall has 6 figures — the top
-                three are standing guard.
+                {D.line}
               </p>{" "}
               <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginTop: "6px" }}>
                 {" "}
@@ -352,95 +385,67 @@ export default function DashboardScreen() {
               }}
             >
               {" "}
-              <div
-                className="fig st"
-                style={{ width: "170px", height: "250px", opacity: ".85", animationDelay: ".1s" }}
-              >
-                <div className="in">
-                  <div className="holo" aria-hidden="true"></div>
-                  <span
-                    className="badge"
-                    style={{
-                      alignSelf: "flex-start",
-                      background: "rgba(212,175,55,.15)",
-                      color: "#D4AF37",
-                    }}
+              {slots.map(({ rank, f }) => (
+                <Fragment key={rank}>
+                  <div
+                    className={rank === 0 ? "fig float" : "fig st"}
+                    style={
+                      rank === 0
+                        ? { width: "210px", height: "310px", boxShadow: "0 30px 60px -20px rgba(230,57,70,.6)" }
+                        : {
+                            width: "170px",
+                            height: "250px",
+                            opacity: ".85",
+                            animationDelay: rank === 1 ? ".1s" : ".2s",
+                          }
+                    }
                   >
-                    #2
-                  </span>
-                  <div className="phf">
-                    <span className="lbl" style={{ fontSize: "9px", lineHeight: "1.7" }}>
-                      IMAGE PLACEHOLDER
-                      <br />
-                      Light Yagami — Death Note
-                    </span>
-                  </div>
-                  <b className="bo" style={{ fontSize: "13px", fontWeight: "400" }}>
-                    LIGHT YAGAMI
-                  </b>
-                </div>
-              </div>{" "}
-              <div
-                className="fig float"
-                style={{
-                  width: "210px",
-                  height: "310px",
-                  boxShadow: "0 30px 60px -20px rgba(230,57,70,.6)",
-                }}
-              >
-                <div className="in">
-                  <div className="holo" aria-hidden="true"></div>
-                  <span
-                    className="badge"
-                    style={{
-                      alignSelf: "flex-start",
-                      background: "rgba(212,175,55,.15)",
-                      color: "#D4AF37",
-                      border: "1px solid rgba(212,175,55,.5)",
-                    }}
-                  >
-                    #1 ★ Legendary
-                  </span>
-                  <div className="phf">
-                    <span className="lbl" style={{ fontSize: "10px", lineHeight: "1.7" }}>
-                      IMAGE PLACEHOLDER
-                      <br />
-                      Eren Yeager — Attack on Titan
-                    </span>
-                  </div>
-                  <b className="bo" style={{ fontSize: "15px", fontWeight: "400" }}>
-                    EREN YEAGER
-                  </b>
-                </div>
-              </div>{" "}
-              <div
-                className="fig st"
-                style={{ width: "170px", height: "250px", opacity: ".85", animationDelay: ".2s" }}
-              >
-                <div className="in">
-                  <div className="holo" aria-hidden="true"></div>
-                  <span
-                    className="badge"
-                    style={{
-                      alignSelf: "flex-start",
-                      background: "rgba(212,175,55,.15)",
-                      color: "#D4AF37",
-                    }}
-                  >
-                    #3
-                  </span>
-                  <div className="phf">
-                    <span className="lbl" style={{ fontSize: "9px", lineHeight: "1.7" }}>
-                      IMAGE PLACEHOLDER
-                      <br />
-                      Patrick Jane — The Mentalist
-                    </span>
-                  </div>
-                  <b className="bo" style={{ fontSize: "13px", fontWeight: "400" }}>
-                    PATRICK JANE
-                  </b>
-                </div>
-              </div>{" "}
+                    <div className="in">
+                      <div className="holo" aria-hidden="true"></div>
+                      <span
+                        className="badge"
+                        style={{
+                          alignSelf: "flex-start",
+                          background: "rgba(212,175,55,.15)",
+                          color: "#D4AF37",
+                          ...(rank === 0 ? { border: "1px solid rgba(212,175,55,.5)" } : {}),
+                        }}
+                      >
+                        {rank === 0 ? "#1 ★ Legendary" : `#${rank + 1}`}
+                      </span>
+                      <div className="phf">
+                        {f?.img ? <img className="wv-img" src={f.img} alt="" loading="lazy" /> : null}
+                        {f?.img ? null : (
+                          <span className="lbl" style={{ fontSize: rank === 0 ? "10px" : "9px", lineHeight: "1.7" }}>
+                            {f ? (
+                              <>
+                                {f.name}
+                                <br />
+                                {f.title}
+                              </>
+                            ) : D.unlocked ? (
+                              <>
+                                PICK A FAVOURITE
+                                <br />
+                                CHARACTER WHILE RATING
+                              </>
+                            ) : (
+                              <>
+                                LOCKED
+                                <br />
+                                {D.rated.length} / {RATED_TO_UNLOCK} RATED
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                      <b className="bo" style={{ fontSize: rank === 0 ? "15px" : "13px", fontWeight: "400" }}>
+                        {f ? f.name.toUpperCase() : rank === 0 ? "YOUR #1" : `YOUR #${rank + 1}`}
+                      </b>
+                    </div>
+                  </div>{" "}
+                </Fragment>
+              ))}{" "}
             </div>{" "}
           </section>{" "}
           <section
@@ -460,7 +465,7 @@ export default function DashboardScreen() {
                 Titles logged
               </span>
               <p className="bo" style={{ margin: "6px 0 0", fontSize: "36px" }}>
-                47
+                {isLoading ? "…" : entries.length}
               </p>
             </Link>{" "}
             <Link
@@ -477,7 +482,7 @@ export default function DashboardScreen() {
                 Hours watched
               </span>
               <p className="bo" style={{ margin: "6px 0 0", fontSize: "36px" }}>
-                612
+                —
               </p>
             </Link>{" "}
             <Link
@@ -494,7 +499,7 @@ export default function DashboardScreen() {
                 Average rating
               </span>
               <p className="bo" style={{ margin: "6px 0 0", fontSize: "36px", color: "#D4AF37" }}>
-                8.7
+                {isLoading ? "…" : D.avg}
               </p>
             </Link>{" "}
             <Link
@@ -511,7 +516,7 @@ export default function DashboardScreen() {
                 Day streak
               </span>
               <p className="bo" style={{ margin: "6px 0 0", fontSize: "36px", color: "#E63946" }}>
-                12
+                —
               </p>
             </Link>{" "}
           </section>{" "}
@@ -522,12 +527,6 @@ export default function DashboardScreen() {
               <h2 className="lbl" style={{ margin: "0" }}>
                 Continue watching
               </h2>
-              <span
-                className="badge"
-                style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}
-              >
-                Sample
-              </span>
             </div>{" "}
             <div
               style={{
@@ -537,144 +536,105 @@ export default function DashboardScreen() {
               }}
             >
               {" "}
-              <Link
-                to="/title"
-                className="glass"
-                style={{
-                  display: "flex",
-                  gap: "16px",
-                  padding: "14px",
-                  textDecoration: "none",
-                  color: "#F8F9FA",
-                }}
-              >
-                {" "}
-                <div
-                  className="poster"
-                  style={{
-                    width: "84px",
-                    flex: "none",
-                    background: "linear-gradient(165deg, #1D4ED8, #0A0A0F 75%)",
-                  }}
-                >
-                  <span className="ph">POSTER</span>
-                </div>{" "}
-                <div
-                  style={{
-                    flex: "1",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "8px",
-                    justifyContent: "center",
-                  }}
-                >
-                  {" "}
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
-                    <b style={{ fontSize: "17px" }}>The Mentalist</b>
-                    <span
-                      className="badge"
-                      style={{
-                        background: "rgba(58,134,255,.18)",
-                        color: "#8FB6FF",
-                        border: "1px solid #3A86FF",
-                      }}
-                    >
-                      ● Watching
-                    </span>
-                  </div>{" "}
-                  <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
-                    Series · English · Season 2 · Episode 14
-                  </span>{" "}
-                  <div
+              {isLoading ? (
+                <>
+                  <div className="wv-skel" style={{ height: "150px" }}></div>
+                  <div className="wv-skel" style={{ height: "150px" }}></div>
+                </>
+              ) : null}
+              {!isLoading && D.watching.length === 0 ? (
+                <div className="wv-empty" style={{ gridColumn: "1 / -1", padding: "28px" }}>
+                  <span>Nothing in progress. Mark a title as “Watching” to track your episodes here.</span>
+                  <Link to="/add" className="btn btn-g">＋ Log something</Link>
+                </div>
+              ) : null}
+              {D.watching.slice(0, 4).map((e) => {
+                const pct =
+                  e.total_episodes && e.episode
+                    ? Math.min(100, Math.round((e.episode / e.total_episodes) * 100))
+                    : null;
+                return (
+                  <Link
+                    key={e.id}
+                    to="/title"
+                    search={{ id: e.id }}
+                    className="glass"
                     style={{
-                      height: "6px",
-                      borderRadius: "6px",
-                      background: "#1B1D27",
-                      overflow: "hidden",
+                      display: "flex",
+                      gap: "16px",
+                      padding: "14px",
+                      textDecoration: "none",
+                      color: "#F8F9FA",
                     }}
                   >
                     <div
+                      className="poster"
                       style={{
-                        width: "62%",
-                        height: "100%",
-                        background: "linear-gradient(90deg, #C1121F, #3A86FF)",
-                      }}
-                    ></div>
-                  </div>{" "}
-                  <span className="lbl" style={{ fontSize: "9px" }}>
-                    Paused at 62% · Next up: S2 E15
-                  </span>{" "}
-                </div>{" "}
-              </Link>{" "}
-              <Link
-                to="/title"
-                className="glass"
-                style={{
-                  display: "flex",
-                  gap: "16px",
-                  padding: "14px",
-                  textDecoration: "none",
-                  color: "#F8F9FA",
-                }}
-              >
-                {" "}
-                <div
-                  className="poster"
-                  style={{
-                    width: "84px",
-                    flex: "none",
-                    background: "linear-gradient(165deg, #a8471a, #0A0A0F 75%)",
-                  }}
-                >
-                  <span className="ph">POSTER</span>
-                </div>{" "}
-                <div
-                  style={{
-                    flex: "1",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "8px",
-                    justifyContent: "center",
-                  }}
-                >
-                  {" "}
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
-                    <b style={{ fontSize: "17px" }}>One Piece</b>
-                    <span
-                      className="badge"
-                      style={{
-                        background: "rgba(58,134,255,.18)",
-                        color: "#8FB6FF",
-                        border: "1px solid #3A86FF",
+                        width: "84px",
+                        flex: "none",
+                        background: `linear-gradient(165deg, ${accentFor(e.title)}, #0A0A0F 75%)`,
                       }}
                     >
-                      ● Watching
-                    </span>
-                  </div>{" "}
-                  <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
-                    Anime · Japanese · Sub · Episode 412
-                  </span>{" "}
-                  <div
-                    style={{
-                      height: "6px",
-                      borderRadius: "6px",
-                      background: "#1B1D27",
-                      overflow: "hidden",
-                    }}
-                  >
+                      {e.poster_url ? <img className="wv-img" src={e.poster_url} alt="" loading="lazy" /> : null}
+                      <span className="ph">POSTER</span>
+                    </div>{" "}
                     <div
                       style={{
-                        width: "30%",
-                        height: "100%",
-                        background: "linear-gradient(90deg, #C1121F, #3A86FF)",
+                        flex: "1",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px",
+                        justifyContent: "center",
                       }}
-                    ></div>
-                  </div>{" "}
-                  <span className="lbl" style={{ fontSize: "9px" }}>
-                    Paused at 30% · Next up: Ep 413
-                  </span>{" "}
-                </div>{" "}
-              </Link>{" "}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                        <b style={{ fontSize: "17px" }}>{e.title}</b>
+                        <span
+                          className="badge"
+                          style={{
+                            background: "rgba(58,134,255,.18)",
+                            color: "#8FB6FF",
+                            border: "1px solid #3A86FF",
+                          }}
+                        >
+                          ● {e.status}
+                        </span>
+                      </div>{" "}
+                      <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
+                        {[
+                          e.category,
+                          e.original_language,
+                          e.watched_in,
+                          e.season ? `Season ${e.season}` : null,
+                          e.episode ? `Episode ${e.episode}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>{" "}
+                      <div
+                        style={{
+                          height: "6px",
+                          borderRadius: "6px",
+                          background: "#1B1D27",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${pct ?? 8}%`,
+                            height: "100%",
+                            background: "linear-gradient(90deg, #C1121F, #3A86FF)",
+                          }}
+                        ></div>
+                      </div>{" "}
+                      <span className="lbl" style={{ fontSize: "9px" }}>
+                        {pct != null ? `${pct}% done` : "In progress"}
+                        {e.episode ? ` · Next up: Ep ${e.episode + 1}` : ""}
+                      </span>{" "}
+                    </div>{" "}
+                  </Link>
+                );
+              })}{" "}
             </div>{" "}
           </section>{" "}
           <section style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -699,11 +659,26 @@ export default function DashboardScreen() {
               }}
             >
               {" "}
+              {isLoading
+                ? [0, 1, 2, 3, 4, 5].map((k) => (
+                    <div key={k} className="wv-skel" style={{ aspectRatio: "2 / 3" }}></div>
+                  ))
+                : null}
+              {!isLoading && entries.length === 0 ? (
+                <div className="wv-empty" style={{ gridColumn: "1 / -1" }}>
+                  <b className="cz" style={{ fontSize: "20px", color: "#F8F9FA" }}>
+                    Your library is empty
+                  </b>
+                  <span>Log your first title to start your WATCHVERSE.</span>
+                  <Link to="/add" className="btn btn-p">＋ Add entry</Link>
+                </div>
+              ) : null}
               {(V.recent || []).map((t, __i4) => (
                 <Fragment key={__i4}>
                   {" "}
                   <Link
                     to="/title"
+                    search={{ id: t.id }}
                     className="st"
                     style={{
                       display: "flex",
@@ -719,6 +694,7 @@ export default function DashboardScreen() {
                       className="poster"
                       style={{ background: `linear-gradient(165deg, ${t.c}, #0A0A0F 78%)` }}
                     >
+                      {t.img ? <img className="wv-img" src={t.img} alt="" loading="lazy" /> : null}
                       <span className="ph">POSTER</span>
                       <span
                         className="badge"

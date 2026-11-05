@@ -1,7 +1,8 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useEntries, metaLine, fmtRating, accentFor, STATUS_COLOUR, CATEGORIES, STATUSES } from "@/lib/entries";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./library.css";
 
@@ -19,27 +20,16 @@ class Logic extends DCLogic {
       "On hold": "#C9D1DC",
       Rewatching: "#FFB3B8",
     };
-    const items = [
-      ["Attack on Titan", "Anime · Japanese · 2013", 10, "Completed", "#5a3a1a"],
-      ["Death Note", "Anime · Japanese · 2006", 10, "Completed", "#3a0d12"],
-      ["Solo Leveling", "Anime · Japanese · 2024", 10, "Completed", "#3b2a6b"],
-      ["One Piece", "Anime · Japanese · 1999", 10, "Watching", "#a8471a"],
-      ["Steins;Gate", "Anime · Japanese · 2011", 9.5, "Completed", "#2a3a2a"],
-      ["Jujutsu Kaisen", "Anime · Japanese · 2020", 9, "Completed", "#1a1a4a"],
-      ["Vinland Saga", "Anime · Japanese · 2019", 9, "Completed", "#4a3a2a"],
-      ["Demon Slayer", "Anime · Japanese · 2019", 8.5, "Completed", "#5a1a2a"],
-      ["Code Geass", "Anime · Japanese · 2006", 9, "Rewatching", "#3a1a4a"],
-      ["Haikyu!!", "Anime · Japanese · 2014", 8.5, "On hold", "#6a4a12"],
-      ["Mob Psycho 100", "Anime · Japanese · 2016", 8.5, "Completed", "#1a4a4a"],
-      ["Spy x Family", "Anime · Japanese · 2022", 8, "Watching", "#4a1a3a"],
-    ].map((r, k) => ({
-      t: r[0],
-      m: r[1],
-      r: r[2],
-      s: r[3],
-      sc: sc[r[3]],
-      c: r[4],
-      d: (k * 0.04).toFixed(2) + "s",
+    const items = ((this.props.items as any[]) ?? []).map((e, k) => ({
+      id: e.id,
+      t: e.title,
+      m: metaLine(e),
+      r: fmtRating(e.rating),
+      s: e.status,
+      sc: STATUS_COLOUR[e.status] ?? "#C9D1DC",
+      c: accentFor(e.title),
+      img: e.poster_url,
+      d: (Math.min(k, 20) * 0.04).toFixed(2) + "s",
     }));
     const views = ["Grid", "List", "Poster wall"].map((l, k) => ({
       l,
@@ -58,8 +48,63 @@ class Logic extends DCLogic {
   }
 }
 
+const SORTS = ["Rating · high to low", "Date added", "Date watched", "Title A–Z"] as const;
+
 export default function LibraryScreen() {
-  const V = useDC(Logic);
+  const { data: entries = [], isLoading } = useEntries();
+  const [q, setQ] = useState("");
+  const [cats, setCats] = useState<string[]>([]);
+  const [stats, setStats] = useState<string[]>([]);
+  const [lang, setLang] = useState("Any");
+  const [genre, setGenre] = useState("All genres");
+  const [minR, setMinR] = useState(0);
+  const [platform, setPlatform] = useState("Any");
+  const [sort, setSort] = useState<string>(SORTS[1]);
+
+  const opts = useMemo(() => {
+    const uniq = (xs: (string | null | undefined)[]) =>
+      [...new Set(xs.filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b));
+    return {
+      langs: uniq(entries.map((e) => e.original_language)),
+      genres: uniq(entries.flatMap((e) => [...(e.genres ?? []), ...(e.tags ?? [])])),
+      platforms: uniq(entries.map((e) => e.platform)),
+    };
+  }, [entries]);
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    let list = entries.filter(
+      (e) =>
+        (!needle || e.title.toLowerCase().includes(needle)) &&
+        (!cats.length || cats.includes(e.category)) &&
+        (!stats.length || stats.includes(e.status)) &&
+        (lang === "Any" || e.original_language === lang) &&
+        (genre === "All genres" || (e.genres ?? []).includes(genre) || (e.tags ?? []).includes(genre)) &&
+        (minR === 0 || (e.rating != null && Number(e.rating) >= minR)) &&
+        (platform === "Any" || e.platform === platform),
+    );
+    list = [...list];
+    if (sort === "Rating · high to low") list.sort((a, b) => Number(b.rating ?? -1) - Number(a.rating ?? -1));
+    else if (sort === "Date watched")
+      list.sort((a, b) => String(b.finished_at ?? b.started_at ?? "").localeCompare(String(a.finished_at ?? a.started_at ?? "")));
+    else if (sort === "Title A–Z") list.sort((a, b) => a.title.localeCompare(b.title));
+    return list;
+  }, [entries, q, cats, stats, lang, genre, minR, platform, sort]);
+
+  const toggle = (list: string[], set: (v: string[]) => void, v: string) =>
+    set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const active = [
+    ...cats.map((c) => ({ l: c, blue: false, off: () => toggle(cats, setCats, c) })),
+    ...stats.map((c) => ({ l: c, blue: true, off: () => toggle(stats, setStats, c) })),
+    ...(lang !== "Any" ? [{ l: lang, blue: true, off: () => setLang("Any") }] : []),
+    ...(genre !== "All genres" ? [{ l: genre, blue: false, off: () => setGenre("All genres") }] : []),
+    ...(minR > 0 ? [{ l: `Rating ${minR}+`, blue: false, off: () => setMinR(0) }] : []),
+    ...(platform !== "Any" ? [{ l: platform, blue: true, off: () => setPlatform("Any") }] : []),
+  ];
+  const clearAll = () => {
+    setCats([]); setStats([]); setLang("Any"); setGenre("All genres"); setMinR(0); setPlatform("Any"); setQ("");
+  };
+  const V = useDC(Logic, { items: filtered });
   return (
     <>
       <div
@@ -278,7 +323,7 @@ export default function LibraryScreen() {
             {" "}
             <div>
               <span className="lbl" style={{ color: "#E63946" }}>
-                Your library · 47 titles
+                Your library · {entries.length} title{entries.length === 1 ? "" : "s"}
               </span>
               <h1 className="cz" style={{ margin: "6px 0 0", fontSize: "36px", fontWeight: "700" }}>
                 Library
@@ -292,8 +337,10 @@ export default function LibraryScreen() {
                 </span>
                 <input
                   className="inp"
-                  placeholder="Search your library\u2026"
+                  placeholder="Search your library…"
                   style={{ paddingLeft: "42px" }}
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
                 />
                 <svg
                   width="18"
@@ -317,12 +364,15 @@ export default function LibraryScreen() {
                 <span className="lbl" style={{ fontSize: "10px" }}>
                   Sort
                 </span>
-                <select className="inp" style={{ width: "190px" }}>
-                  <option>Rating · high to low</option>
-                  <option>Date added</option>
-                  <option>Date watched</option>
-                  <option>Title A–Z</option>
-                  <option>Runtime</option>
+                <select
+                  className="inp"
+                  style={{ width: "190px" }}
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value)}
+                >
+                  {SORTS.map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
                 </select>
               </label>{" "}
               <div
@@ -355,17 +405,21 @@ export default function LibraryScreen() {
             <span className="lbl" style={{ fontSize: "10px", marginRight: "6px" }}>
               Active filters
             </span>{" "}
-            <button className="chip on">Anime ✕</button>
-            <button className="chip b on">Japanese ✕</button>
-            <button className="chip on">Rating 8+ ✕</button>{" "}
-            <button className="chip" style={{ background: "transparent" }}>
-              Clear all
-            </button>{" "}
-            <span
-              className="badge"
-              style={{ marginLeft: "auto", background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}
-            >
-              Sample data
+            {active.length === 0 ? (
+              <span style={{ fontSize: "13px", color: "#A8B2C1" }}>None — showing everything</span>
+            ) : null}
+            {active.map((x) => (
+              <button key={x.l} className={x.blue ? "chip b on" : "chip on"} onClick={x.off}>
+                {x.l} ✕
+              </button>
+            ))}{" "}
+            {active.length || q ? (
+              <button className="chip" style={{ background: "transparent" }} onClick={clearAll}>
+                Clear all
+              </button>
+            ) : null}{" "}
+            <span style={{ marginLeft: "auto", fontSize: "13px", color: "#A8B2C1" }}>
+              Showing {filtered.length} of {entries.length}
             </span>{" "}
           </div>{" "}
           <div style={{ display: "flex", flexWrap: "wrap", gap: "28px", alignItems: "flex-start" }}>
@@ -387,82 +441,57 @@ export default function LibraryScreen() {
                 <span className="lbl" style={{ fontSize: "10px" }}>
                   Category
                 </span>{" "}
-                <label className="ck">
-                  <input type="checkbox" />
-                  Movie
-                </label>
-                <label className="ck">
-                  <input type="checkbox" defaultChecked={true} />
-                  Anime
-                </label>
-                <label className="ck">
-                  <input type="checkbox" />
-                  Series
-                </label>
-                <label className="ck">
-                  <input type="checkbox" />
-                  Documentary
-                </label>
+                {CATEGORIES.map((c) => (
+                  <label key={c} className="ck">
+                    <input type="checkbox" checked={cats.includes(c)} onChange={() => toggle(cats, setCats, c)} />
+                    {c}
+                  </label>
+                ))}
               </div>{" "}
               <div className="fgrp">
                 <span className="lbl" style={{ fontSize: "10px" }}>
                   Status
                 </span>{" "}
-                <label className="ck">
-                  <input type="checkbox" />
-                  Watching
-                </label>
-                <label className="ck">
-                  <input type="checkbox" />
-                  Completed
-                </label>
-                <label className="ck">
-                  <input type="checkbox" />
-                  On hold
-                </label>
-                <label className="ck">
-                  <input type="checkbox" />
-                  Dropped
-                </label>
-                <label className="ck">
-                  <input type="checkbox" />
-                  Plan to watch
-                </label>
+                {STATUSES.map((c) => (
+                  <label key={c} className="ck">
+                    <input type="checkbox" checked={stats.includes(c)} onChange={() => toggle(stats, setStats, c)} />
+                    {c}
+                  </label>
+                ))}
               </div>{" "}
               <label className="fl">
                 <span className="lbl" style={{ fontSize: "10px" }}>
                   Language
                 </span>
-                <select className="inp">
-                  <option>Japanese</option>
-                  <option>English</option>
-                  <option>Telugu</option>
-                  <option>Hindi</option>
-                  <option>Korean</option>
+                <select className="inp" value={lang} onChange={(e) => setLang(e.target.value)}>
+                  <option>Any</option>
+                  {opts.langs.map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
                 </select>
               </label>{" "}
               <label className="fl">
                 <span className="lbl" style={{ fontSize: "10px" }}>
                   Genre
                 </span>
-                <select className="inp">
+                <select className="inp" value={genre} onChange={(e) => setGenre(e.target.value)}>
                   <option>All genres</option>
-                  <option>Psychological</option>
-                  <option>Action</option>
-                  <option>Thriller</option>
-                  <option>Drama</option>
+                  {opts.genres.map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
                 </select>
               </label>{" "}
               <label className="fl">
                 <span className="lbl" style={{ fontSize: "10px" }}>
-                  Min rating · 8
+                  Min rating · {minR === 0 ? "any" : minR}
                 </span>
                 <input
                   type="range"
                   min="0"
                   max="10"
                   step="0.5"
-                  defaultValue="8"
+                  value={minR}
+                  onChange={(e) => setMinR(Number(e.target.value))}
                   style={{ accentColor: "#E63946", height: "28px" }}
                 />
               </label>{" "}
@@ -470,16 +499,47 @@ export default function LibraryScreen() {
                 <span className="lbl" style={{ fontSize: "10px" }}>
                   Platform
                 </span>
-                <select className="inp">
+                <select className="inp" value={platform} onChange={(e) => setPlatform(e.target.value)}>
                   <option>Any</option>
-                  <option>Netflix</option>
-                  <option>Crunchyroll</option>
-                  <option>Prime Video</option>
+                  {opts.platforms.map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
                 </select>
               </label>{" "}
             </aside>{" "}
             <section style={{ flex: "999 1 520px", minWidth: "0" }}>
-              {" "}
+              {isLoading ? (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
+                    gap: "22px",
+                  }}
+                >
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((k) => (
+                    <div key={k} className="wv-skel" style={{ aspectRatio: "2 / 3" }}></div>
+                  ))}
+                </div>
+              ) : null}
+              {!isLoading && entries.length === 0 ? (
+                <div className="wv-empty">
+                  <b className="cz" style={{ fontSize: "22px", color: "#F8F9FA" }}>
+                    Your library is empty
+                  </b>
+                  <span>Log your first title — rate it, say what you loved, and it lands here.</span>
+                  <Link to="/add" className="btn btn-p">
+                    ＋ Log your first title
+                  </Link>
+                </div>
+              ) : null}
+              {!isLoading && entries.length > 0 && filtered.length === 0 ? (
+                <div className="wv-empty">
+                  <span>No titles match these filters.</span>
+                  <button className="btn btn-g" onClick={clearAll}>
+                    Clear filters
+                  </button>
+                </div>
+              ) : null}
               {V.isGrid ? (
                 <>
                   {" "}
@@ -496,6 +556,7 @@ export default function LibraryScreen() {
                         {" "}
                         <Link
                           to="/title"
+                          search={{ id: t.id }}
                           className="st"
                           style={{
                             display: "flex",
@@ -511,6 +572,7 @@ export default function LibraryScreen() {
                             className="poster"
                             style={{ background: `linear-gradient(165deg, ${t.c}, #0A0A0F 78%)` }}
                           >
+                            {t.img ? <img className="wv-img" src={t.img} alt="" loading="lazy" /> : null}
                             <span className="ph">POSTER</span>
                             <span
                               style={{
@@ -549,7 +611,7 @@ export default function LibraryScreen() {
                     {(V.items || []).map((t, __i6) => (
                       <Fragment key={__i6}>
                         {" "}
-                        <Link to="/title" className="row st" style={{ animationDelay: t.d }}>
+                        <Link to="/title" search={{ id: t.id }} className="row st" style={{ animationDelay: t.d }}>
                           {" "}
                           <span
                             className="poster"
@@ -558,7 +620,9 @@ export default function LibraryScreen() {
                               flex: "none",
                               background: `linear-gradient(165deg, ${t.c}, #0A0A0F 78%)`,
                             }}
-                          ></span>{" "}
+                          >
+                            {t.img ? <img className="wv-img" src={t.img} alt="" loading="lazy" /> : null}
+                          </span>{" "}
                           <span
                             style={{
                               flex: "1",
@@ -609,6 +673,7 @@ export default function LibraryScreen() {
                         {" "}
                         <Link
                           to="/title"
+                          search={{ id: t.id }}
                           aria-label={t.t}
                           className="st"
                           style={{ animationDelay: t.d }}
@@ -620,6 +685,7 @@ export default function LibraryScreen() {
                               borderRadius: "6px",
                             }}
                           >
+                            {t.img ? <img className="wv-img" src={t.img} alt="" loading="lazy" /> : null}
                             <span className="ph">{t.t}</span>
                           </div>
                         </Link>{" "}
