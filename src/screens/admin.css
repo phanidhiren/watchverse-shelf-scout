@@ -1,0 +1,29 @@
+.s-admin{margin:0;background:#0A0A0F}
+.s-admin a{color:#3A86FF}
+.s-admin a:hover{color:#F8F9FA}
+.s-admin, .s-admin *{box-sizing:border-box}
+.s-admin .wv, .s-admin.wv{font-family:Inter,system-ui,sans-serif;color:#F8F9FA;background:#0A0A0F;position:relative;overflow:hidden}
+.s-admin .cz{font-family:'Cinzel Decorative',Georgia,serif}
+.s-admin .bo{font-family:'Black Ops One',Impact,sans-serif;letter-spacing:.06em}
+.s-admin .lbl{font-family:'Black Ops One',Impact,sans-serif;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#A8B2C1}
+.s-admin .grain{position:absolute;inset:0;pointer-events:none;z-index:20;opacity:.05;background-image:radial-gradient(#fff 1px,transparent 1px),radial-gradient(#fff 1px,transparent 1px);background-size:3px 3px,7px 7px;background-position:0 0,2px 3px}
+.s-admin .glass{background:rgba(27,29,39,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(248,249,250,.08);border-radius:16px;box-shadow:-10px 0 28px -16px rgba(230,57,70,.75),10px 0 28px -16px rgba(58,134,255,.75)}
+.s-admin .btn{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;color:#F8F9FA;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap}
+.s-admin .btn:hover{color:#F8F9FA}
+.s-admin .btn-p{background:linear-gradient(90deg,#C1121F,#1D4ED8)}
+.s-admin .btn-g{background:rgba(248,249,250,.04);border:1px solid rgba(248,249,250,.2)}
+.s-admin .btn-d{background:rgba(193,18,31,.12);border:1px solid #E63946;color:#FFB3B8}
+.s-admin .badge{font-family:'Black Ops One',Impact,sans-serif;font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:4px 8px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.s-admin .av{flex:none;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-family:'Black Ops One',Impact,sans-serif}
+.s-admin table{width:100%;border-collapse:collapse;min-width:760px}
+.s-admin th{font-family:'Black Ops One',Impact,sans-serif;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#A8B2C1;text-align:left;font-weight:400;padding:12px 14px;border-bottom:1px solid rgba(248,249,250,.08)}
+.s-admin td{padding:10px 14px;border-bottom:1px solid rgba(248,249,250,.05);font-size:14px}
+.s-admin tr.sel td{background:rgba(193,18,31,.1)}
+.s-admin .rowbtn{display:flex;align-items:center;gap:10px;background:none;border:0;color:#F8F9FA;font:600 14px Inter,sans-serif;cursor:pointer;min-height:44px;padding:0;text-align:left}
+.s-admin .st{animation:admin-rise .6s cubic-bezier(.2,.8,.2,1) both}
+.s-admin .sweep{position:absolute;inset:0;pointer-events:none;z-index:30;background:linear-gradient(100deg,transparent 25%,rgba(193,18,31,.3) 45%,rgba(58,134,255,.3) 58%,transparent 75%);animation:admin-sweep 1.3s ease-out both}
+@keyframes admin-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes admin-sweep{from{transform:translateX(-110%)}to{transform:translateX(110%);opacity:0}}
+.s-admin .rm,.s-admin .rm *{animation:none!important;transition:none!important}
+.s-admin .rm .sweep{display:none}
+@media (prefers-reduced-motion:reduce){.s-admin, .s-admin *{animation:none!important;transition:none!important}.s-admin .sweep{display:none}}

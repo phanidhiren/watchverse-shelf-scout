@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- WATCHVERSE screens live in `src/screens/<Name>.tsx` with a per-screen CSS file scoped under `.s-<slug>`; routes in `src/routes` only wire head() + the screen. Why: keeps the imported design's per-screen styles from colliding.

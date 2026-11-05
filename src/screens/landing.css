@@ -1,0 +1,37 @@
+.s-landing{margin:0;background:#0A0A0F}
+.s-landing a{color:#3A86FF}
+.s-landing a:hover{color:#F8F9FA}
+.s-landing, .s-landing *{box-sizing:border-box}
+.s-landing .wv, .s-landing.wv{font-family:Inter,system-ui,sans-serif;color:#F8F9FA;background:#0A0A0F;position:relative;overflow:hidden}
+.s-landing .cz{font-family:'Cinzel Decorative',Georgia,serif}
+.s-landing .bo{font-family:'Black Ops One',Impact,sans-serif;letter-spacing:.06em}
+.s-landing .lbl{font-family:'Black Ops One',Impact,sans-serif;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#A8B2C1}
+.s-landing .grain{position:absolute;inset:0;pointer-events:none;z-index:20;opacity:.05;background-image:radial-gradient(#fff 1px,transparent 1px),radial-gradient(#fff 1px,transparent 1px);background-size:3px 3px,7px 7px;background-position:0 0,2px 3px}
+.s-landing .glass{background:rgba(27,29,39,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(248,249,250,.08);border-radius:16px;box-shadow:-10px 0 28px -16px rgba(230,57,70,.75),10px 0 28px -16px rgba(58,134,255,.75)}
+.s-landing .btn{font:600 15px Inter,sans-serif;min-height:52px;padding:0 24px;border-radius:12px;border:0;color:#F8F9FA;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;transition:transform .2s}
+.s-landing .btn:hover{color:#F8F9FA;transform:translateY(-1px)}
+.s-landing .btn-p{background:linear-gradient(90deg,#C1121F,#1D4ED8);box-shadow:0 10px 28px -10px rgba(230,57,70,.85)}
+.s-landing .btn-g{background:rgba(248,249,250,.04);border:1px solid rgba(248,249,250,.2)}
+.s-landing .badge{font-family:'Black Ops One',Impact,sans-serif;font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:4px 8px;border-radius:6px;display:inline-flex;align-items:center;gap:4px}
+.s-landing .top a.nl{color:#C9D1DC;text-decoration:none;font:500 15px Inter,sans-serif;min-height:44px;display:inline-flex;align-items:center}
+.s-landing .top a.nl:hover{color:#F8F9FA}
+.s-landing .fig{border-radius:20px;padding:2px;background:linear-gradient(135deg,#E63946,#0A0A0F 50%,#3A86FF)}
+.s-landing .fig .in{position:relative;height:100%;border-radius:18px;background:#12131A;padding:14px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.s-landing .holo{position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.14) 45%,rgba(58,134,255,.16) 50%,rgba(230,57,70,.14) 55%,transparent 70%);background-size:250% 100%;animation:landing-holo 4s ease-in-out infinite}
+.s-landing .phf{flex:1;border-radius:12px;border:1px dashed rgba(248,249,250,.35);background:repeating-linear-gradient(45deg,rgba(248,249,250,.04) 0 8px,transparent 8px 16px);display:flex;align-items:center;justify-content:center;text-align:center;padding:10px}
+.s-landing .float{animation:landing-float 5s ease-in-out infinite}
+.s-landing .strip{height:22px;background:repeating-linear-gradient(90deg,rgba(248,249,250,.16) 0 8px,transparent 8px 18px) left 3px/100% 4px no-repeat,repeating-linear-gradient(90deg,rgba(248,249,250,.16) 0 8px,transparent 8px 18px) left 15px/100% 4px no-repeat,linear-gradient(90deg,rgba(193,18,31,.35),#12131A 50%,rgba(29,78,216,.35))}
+.s-landing .pt{position:absolute;width:3px;height:3px;border-radius:50%;background:#F8F9FA;box-shadow:0 0 10px 2px rgba(58,134,255,.8);animation:landing-drift 11s linear infinite;pointer-events:none}
+.s-landing .pt.r{box-shadow:0 0 10px 2px rgba(230,57,70,.85)}
+.s-landing .st{animation:landing-rise .7s cubic-bezier(.2,.8,.2,1) both}
+.s-landing .feat{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.s-landing .feat:hover{transform:translateY(-6px)}
+.s-landing .sweep{position:absolute;inset:0;pointer-events:none;z-index:30;background:linear-gradient(100deg,transparent 25%,rgba(193,18,31,.3) 45%,rgba(58,134,255,.3) 58%,transparent 75%);animation:landing-sweep 1.3s ease-out both}
+@keyframes landing-holo{0%,100%{background-position:100% 0}50%{background-position:0 0}}
+@keyframes landing-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes landing-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes landing-sweep{from{transform:translateX(-110%)}to{transform:translateX(110%);opacity:0}}
+@keyframes landing-drift{0%{transform:translate(0,0);opacity:0}15%{opacity:.9}100%{transform:translate(40px,-300px);opacity:0}}
+.s-landing .rm,.s-landing .rm *{animation:none!important;transition:none!important}
+.s-landing .rm .sweep,.s-landing .rm .pt{display:none}
+@media (prefers-reduced-motion:reduce){.s-landing, .s-landing *{animation:none!important;transition:none!important}.s-landing .sweep,.s-landing .pt{display:none}}
