@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { aniListCharacters } from "./anilist";
+import { aniListCharacters, searchAniList } from "./anilist";
 import { tmdbDetails } from "./media.functions";
 import { getChars, fmtRating, type Entry, type FavouriteCharacter } from "./entries";
 
@@ -63,8 +63,28 @@ export function whyLine(hc: HallCharacter) {
   return `you rated ${first?.title ?? "their title"} ${fmtRating(first?.rating)}${more}`;
 }
 
-/** Load the cast for one library entry (AniList characters / TMDB cast). */
-export async function castFor(e: Pick<Entry, "source" | "external_id">): Promise<CastMember[]> {
+const normT = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Characters for an animated title that came from TMDB: TMDB only knows the
+ * voice actors, so look the show up on AniList and use its character art.
+ * Falls back to character names without any (voice actor) photos.
+ */
+export async function animatedCharacters(title: string, tmdbChars: CastMember[]): Promise<CastMember[]> {
+  try {
+    const hits = await searchAniList(title);
+    const want = normT(title);
+    const hit = hits.find((h) => normT(h.title) === want) ?? hits.find((h) => normT(h.title).includes(want) || want.includes(normT(h.title))) ?? hits[0];
+    if (hit) {
+      const chars = await aniListCharacters(Number(hit.externalId.replace("anilist:", "")));
+      if (chars.length) return chars;
+    }
+  } catch {}
+  return tmdbChars.map((c) => ({ ...c, image_url: null }));
+}
+
+/** Load the cast for one library entry — characters only, never voice actors. */
+export async function castFor(e: Pick<Entry, "source" | "external_id" | "title" | "category">): Promise<CastMember[]> {
   if (!e.external_id) return [];
   if (e.source === "anilist") {
     const id = Number(e.external_id.replace("anilist:", ""));
@@ -72,7 +92,9 @@ export async function castFor(e: Pick<Entry, "source" | "external_id">): Promise
   }
   if (e.source === "tmdb") {
     const d = await tmdbDetails({ data: { externalId: e.external_id } });
-    return d?.characters ?? [];
+    if (!d) return [];
+    if (d.animated || e.category === "Anime") return animatedCharacters(e.title, d.characters);
+    return d.characters.map(({ voice: _v, ...c }) => c);
   }
   return [];
 }

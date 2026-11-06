@@ -26,7 +26,9 @@ export type TmdbDetails = {
   runtime: number | null;
   backdropUrl: string | null;
   posterUrl: string | null;
-  characters: { name: string; image_url: string | null; source_id: string }[];
+  characters: { name: string; image_url: string | null; source_id: string; voice?: boolean }[];
+  /** Animated title — TMDB "cast" is voice actors, not the characters. */
+  animated: boolean;
 };
 
 export type ExternalRatings = {
@@ -95,12 +97,22 @@ export const tmdbDetails = createServerFn({ method: "GET" })
       const j = await tmdb(`/${data.kind}/${data.id}`, { append_to_response: append });
       const cast: any[] =
         data.kind === "tv" ? (j.aggregate_credits?.cast ?? []) : (j.credits?.cast ?? []);
-      const characters = cast.slice(0, 14).map((c: any) => ({
-        name:
-          (data.kind === "tv" ? c.roles?.[0]?.character : c.character) || c.name || "Unknown",
-        image_url: c.profile_path ? `${IMG}/w300${c.profile_path}` : null,
-        source_id: `tmdb-person:${c.id}`,
-      }));
+      const animated = (j.genres ?? []).some((g: any) => g.name === "Animation");
+      const characters = cast
+        .slice(0, 16)
+        .map((c: any) => {
+          const raw: string = (data.kind === "tv" ? c.roles?.[0]?.character : c.character) || "";
+          const voice = animated || /\(voice\)/i.test(raw);
+          const name = raw.replace(/\s*\((voice|uncredited|archive footage)\)/gi, "").trim();
+          return {
+            name,
+            // Never show a voice actor's photo as the character.
+            image_url: !voice && c.profile_path ? `${IMG}/w300${c.profile_path}` : null,
+            source_id: `tmdb-person:${c.id}`,
+            voice,
+          };
+        })
+        .filter((c: any) => c.name && !/^(himself|herself|themselves|self|narrator)$/i.test(c.name));
       return {
         genres: (j.genres ?? []).map((g: any) => g.name),
         originalLanguage: j.original_language ?? null,
@@ -111,6 +123,7 @@ export const tmdbDetails = createServerFn({ method: "GET" })
         backdropUrl: j.backdrop_path ? `${IMG}/w1280${j.backdrop_path}` : null,
         posterUrl: j.poster_path ? `${IMG}/w342${j.poster_path}` : null,
         characters,
+        animated,
       };
     } catch {
       return null;

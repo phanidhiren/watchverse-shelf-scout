@@ -9,6 +9,7 @@ import { searchAniList, langName, LANG_NAMES } from "@/lib/anilist";
 import { tmdbSearch, tmdbDetails } from "@/lib/media.functions";
 import { RatingSlider } from "@/components/RatingSlider";
 import { titleKey } from "@/lib/social";
+import { animatedCharacters } from "@/lib/characters";
 import {
   useEntry,
   useSaveEntry,
@@ -289,7 +290,8 @@ export default function AddEntryScreen() {
         setRuntime(d.runtime ?? null);
         setLang(langName(d.originalLanguage) ?? "");
         if (d.backdropUrl) setBackdrop(d.backdropUrl);
-        setChars(d.characters);
+        // Animated titles: TMDB lists voice actors — use AniList character art instead.
+        setChars(d.animated ? await animatedCharacters(hit.title, d.characters) : d.characters);
         if (d.genres.includes("Animation") && d.originalLanguage === "ja") {
           setCat("Anime");
           setFormat(isTv ? "Anime series" : "Anime film");
