@@ -33,7 +33,7 @@ const MAIN: Item[] = [
   { to: "/suggest", label: "Suggest", icon: "suggest" },
 ];
 
-export function MobileNav({ isOwner }: { isOwner: boolean }) {
+export function MobileNav({ isOwner, avatarUrl, initial }: { isOwner: boolean; avatarUrl?: string | null; initial?: string | undefined }) {
   const path = useLocation({ select: (l) => l.pathname });
   const [open, setOpen] = useState(false);
   const { data: friends = [] } = useFriends();
@@ -69,6 +69,9 @@ export function MobileNav({ isOwner }: { isOwner: boolean }) {
         <Link to="/dashboard" className="wv-mlogo">
           WATCHVERSE
           <small className="wv-by">by <b>R. Phani Dhiren</b></small>
+        </Link>
+        <Link to="/settings" className="wv-mavatar" aria-label="Settings">
+          {avatarUrl ? <img src={avatarUrl} alt="" /> : (initial || "?").toUpperCase()}
         </Link>
       </header>
 

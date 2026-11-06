@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -9,6 +9,9 @@ import { useMe } from "@/lib/session";
 import { useEntries, downloadJson, getSubs, getChars } from "@/lib/entries";
 import { deleteMyAccount } from "@/lib/admin.functions";
 import { FriendRequestBadge } from "@/lib/social";
+import { uploadAvatar, removeAvatar } from "@/lib/avatar";
+import { planImport, runImport } from "@/lib/importer";
+import { usePrefs } from "@/lib/prefs";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./settings.css";
 
@@ -81,6 +84,72 @@ export default function SettingsScreen() {
   const [username, setUsername] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const importInput = useRef<HTMLInputElement>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [plan, setPlan] = useState<ReturnType<typeof planImport> | null>(null);
+  const [importing, setImporting] = useState<number | null>(null);
+  const { prefs, save: savePrefs } = usePrefs();
+  const checkinsPaused = (prefs.checkinPausedUntil ?? 0) > Date.now();
+
+  async function onPhoto(file?: File) {
+    if (!file || !me) return;
+    setPhotoBusy(true);
+    try {
+      await uploadAvatar(me.id, file);
+      qc.invalidateQueries({ queryKey: ["me"] });
+      toast.success("Profile photo updated");
+    } catch (e: any) {
+      toast.error("Couldn't upload: " + (e?.message ?? "try another image"));
+    } finally {
+      setPhotoBusy(false);
+      if (photoInput.current) photoInput.current.value = "";
+    }
+  }
+  async function onRemovePhoto() {
+    if (!me) return;
+    setPhotoBusy(true);
+    try {
+      await removeAvatar(me.id, me.avatarUrl);
+      qc.invalidateQueries({ queryKey: ["me"] });
+      toast("Photo removed");
+    } catch (e: any) {
+      toast.error("Couldn't remove: " + e?.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+  async function onImportFile(file?: File) {
+    if (!file || !me) return;
+    try {
+      const text = await file.text();
+      const p = planImport(text, file.name, me.id, entries);
+      if (!p.rows.length) {
+        toast.info(
+          p.skippedDup.length
+            ? `All ${p.skippedDup.length} titles in that file are already in your library.`
+            : "Couldn't find any titles in that file. It needs a “title” column (CSV) or a list of entries (JSON).",
+        );
+      } else setPlan(p);
+    } catch {
+      toast.error("That file couldn't be read. Use a WATCHVERSE JSON/CSV export or a CSV with a “title” column.");
+    } finally {
+      if (importInput.current) importInput.current.value = "";
+    }
+  }
+  async function doImport() {
+    if (!plan) return;
+    setImporting(0);
+    const r = await runImport(plan.rows, (n) => setImporting(n));
+    setImporting(null);
+    setPlan(null);
+    qc.invalidateQueries({ queryKey: ["entries"] });
+    toast.success(
+      `Imported ${r.added} title${r.added === 1 ? "" : "s"}` +
+        (r.dup ? ` · ${r.dup} duplicate${r.dup === 1 ? "" : "s"} skipped` : "") +
+        (r.failed.length ? ` · ${r.failed.length} failed (${r.failed.slice(0, 2).join(", ")}…)` : ""),
+    );
+  }
   useEffect(() => {
     if (me) {
       setName(me.displayName === "there" ? "" : me.displayName);
@@ -434,11 +503,31 @@ export default function SettingsScreen() {
                       fontSize: "30px",
                     }}
                   >
-                    {(me?.displayName?.[0] ?? "?").toUpperCase()}
+                    {me?.avatarUrl ? (
+                      <img src={me.avatarUrl} alt="" style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }} />
+                    ) : (
+                      (me?.displayName?.[0] ?? "?").toUpperCase()
+                    )}
                   </span>{" "}
-                  <button className="btn btn-g" onClick={() => toast.info("Profile photos are coming in the next update.")}>
-                    Upload photo
+                  <input
+                    ref={photoInput}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => onPhoto(e.target.files?.[0])}
+                  />
+                  <button
+                    className={"btn btn-g" + (photoBusy ? " wv-busy" : "")}
+                    disabled={photoBusy}
+                    onClick={() => photoInput.current?.click()}
+                  >
+                    {photoBusy ? "Uploading…" : me?.avatarUrl ? "Change photo" : "Upload photo"}
                   </button>{" "}
+                  {me?.avatarUrl ? (
+                    <button className="btn btn-g" disabled={photoBusy} onClick={onRemovePhoto}>
+                      Remove
+                    </button>
+                  ) : null}{" "}
                   <span
                     className="badge"
                     style={{
@@ -597,10 +686,64 @@ export default function SettingsScreen() {
                   <button className="btn btn-g" onClick={exportJson}>Export JSON</button>
                   <button className="btn btn-g" onClick={exportCsv}>Export CSV</button>
                   <button className="btn btn-p" onClick={exportTaste}>Export taste profile</button>
-                  <button className="btn btn-g" onClick={() => toast.info("Importing entries is coming in a later update.")}>
+                  <input
+                    ref={importInput}
+                    type="file"
+                    accept=".json,.csv,application/json,text/csv"
+                    hidden
+                    onChange={(e) => onImportFile(e.target.files?.[0])}
+                  />
+                  <button className="btn btn-g" onClick={() => importInput.current?.click()} disabled={importing != null}>
                     Import entries
                   </button>
                 </div>{" "}
+                {plan ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "10px",
+                      padding: "16px",
+                      borderRadius: "12px",
+                      border: "1px solid rgba(212,175,55,.4)",
+                      background: "rgba(212,175,55,.06)",
+                    }}
+                  >
+                    <b>
+                      Ready to import {plan.rows.length} title{plan.rows.length === 1 ? "" : "s"} from {plan.format}
+                    </b>
+                    <span style={{ fontSize: "13px", color: "#A8B2C1", lineHeight: "1.5" }}>
+                      {plan.rows.slice(0, 6).map((r) => r.title).join(", ")}
+                      {plan.rows.length > 6 ? ` and ${plan.rows.length - 6} more` : ""}.
+                      {plan.skippedDup.length ? ` ${plan.skippedDup.length} already in your library will be skipped.` : ""}
+                      {plan.skippedBad ? ` ${plan.skippedBad} row${plan.skippedBad === 1 ? "" : "s"} had no title.` : ""}
+                    </span>
+                    <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                      <button className={"btn btn-p" + (importing != null ? " wv-busy" : "")} disabled={importing != null} onClick={doImport}>
+                        {importing != null ? `Importing… ${importing}/${plan.rows.length}` : `Import ${plan.rows.length}`}
+                      </button>
+                      <button className="btn btn-g" disabled={importing != null} onClick={() => setPlan(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+                <p style={{ margin: "0", fontSize: "12px", color: "#7D8696", lineHeight: "1.5" }}>
+                  Import takes a WATCHVERSE export or any CSV with a <b>title</b> column (optional: category, status,
+                  rating, year, language, genres, finished). Titles already in your library are skipped.
+                </p>
+                {checkinsPaused ? (
+                  <button
+                    className="btn btn-g"
+                    style={{ alignSelf: "flex-start" }}
+                    onClick={() => {
+                      savePrefs.mutate({ checkinPausedUntil: 0 });
+                      toast.success("Character check-ins are back on");
+                    }}
+                  >
+                    Resume character check-ins
+                  </button>
+                ) : null}
               </section>{" "}
               <section
                 id="danger"

@@ -189,6 +189,7 @@ export type Database = {
           created_at: string
           display_name: string | null
           id: string
+          prefs: Json
           updated_at: string
           username: string | null
           visibility: string
@@ -199,6 +200,7 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           id: string
+          prefs?: Json
           updated_at?: string
           username?: string | null
           visibility?: string
@@ -209,6 +211,7 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           id?: string
+          prefs?: Json
           updated_at?: string
           username?: string | null
           visibility?: string

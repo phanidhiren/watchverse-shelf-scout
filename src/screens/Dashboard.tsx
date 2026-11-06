@@ -6,6 +6,7 @@ import { useMe, greeting } from "@/lib/session";
 import { useEntries, getChars, metaLine, fmtRating, accentFor } from "@/lib/entries";
 import { minutesWatched, streaks } from "@/lib/stats";
 import { hallCharacters } from "@/lib/characters";
+import { usePrefs } from "@/lib/prefs";
 import { CharacterCheckIn } from "@/components/CharacterCheckIn";
 import { FriendRequestBadge } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
@@ -49,14 +50,18 @@ const RATED_TO_UNLOCK = 5;
 export default function DashboardScreen() {
   const { me } = useMe();
   const { data: entries = [], isLoading } = useEntries();
+  const { prefs } = usePrefs();
+  const pins = prefs.hallPins;
   const D = useMemo(() => {
     const rated = entries.filter((e) => e.rating != null);
     const avg = rated.length
       ? (rated.reduce((a, e) => a + Number(e.rating), 0) / rated.length).toFixed(1)
       : "—";
     const watching = entries.filter((e) => e.status === "Watching" || e.status === "Rewatching");
-    // Hero figures: your top characters by character love (merged across titles).
-    const figs = hallCharacters(entries)
+    // Hero figures: pinned characters first (from the Hall), then your top by character love.
+    const all = hallCharacters(entries);
+    const pinned = (pins ?? []).map((k) => all.find((h) => h.key === k)).filter((h) => !!h);
+    const figs = [...pinned, ...all.filter((h) => !pinned.includes(h))]
       .slice(0, 3)
       .map((h) => ({ name: h.name, title: h.titles[0]?.title ?? "", img: h.img }));
     const unlocked = rated.length >= RATED_TO_UNLOCK;
@@ -77,7 +82,7 @@ export default function DashboardScreen() {
     const hours = Math.round(entries.reduce((a, e) => a + minutesWatched(e), 0) / 60);
     const streak = streaks(entries).current;
     return { rated, avg, watching, figs, unlocked, line, hours, streak };
-  }, [entries]);
+  }, [entries, pins]);
   const V = useDC(Logic, { recent: entries.slice(0, 6) });
   // Fig slots ordered #2, #1, #3 like the design.
   const slots = [1, 0, 2].map((rank) => ({ rank, f: D.unlocked ? D.figs[rank] : undefined }));

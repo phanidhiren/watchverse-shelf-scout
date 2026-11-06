@@ -371,6 +371,10 @@ div[class^="s-"]:has(> aside.side),.s-admin{min-height:100vh!important}
     border-bottom:1px solid rgba(248,249,250,.06)}
   .wv-mlogo{font:900 17px 'Cinzel Decorative',Georgia,serif;letter-spacing:.08em;color:#F8F9FA!important;text-decoration:none;line-height:1}
   .wv-mlogo .wv-by{margin-top:3px;font-size:9px}
+  .wv-mavatar{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;
+    background:linear-gradient(135deg,#C1121F,#1D4ED8);color:#fff!important;text-decoration:none;font:400 15px 'Black Ops One',Impact,sans-serif;
+    box-shadow:0 0 0 2px rgba(248,249,250,.12)}
+  .wv-mavatar img{width:100%;height:100%;object-fit:cover}
 
   .wv-mbar{display:grid;grid-template-columns:repeat(5,1fr);align-items:end;position:fixed;left:0;right:0;bottom:0;z-index:60;
     padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:rgba(18,19,26,.92);backdrop-filter:blur(16px);

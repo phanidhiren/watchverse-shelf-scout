@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { usePrefs } from "@/lib/prefs";
 import { RatingSlider } from "@/components/RatingSlider";
 import {
   castFor,
   checkInQueue,
-  dismiss,
-  getDismissed,
-  pausedUntil,
-  pauseCheckIns,
   mentionedIn,
   useCharacterActions,
   displayName,
@@ -138,7 +135,10 @@ export function CastPicker({
 
 /** One question at a time, picked from patterns in the library. */
 export function CharacterCheckIn({ entries }: { entries: Entry[] }) {
-  const [dismissed, setDismissed] = useState(() => (typeof window === "undefined" ? new Set<string>() : getDismissed()));
+  const { prefs, loaded, save } = usePrefs();
+  const dismissed = useMemo(() => new Set(prefs.checkinDismissed ?? []), [prefs.checkinDismissed]);
+  const dismissIds = (ids: string[]) =>
+    save.mutate({ checkinDismissed: [...new Set([...(prefs.checkinDismissed ?? []), ...ids])].slice(-3000) });
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const queue = useMemo(() => checkInQueue(entries, dismissed), [entries, dismissed]);
   const pending = queue.filter((q) => !skipped.has(q.id));
@@ -147,12 +147,11 @@ export function CharacterCheckIn({ entries }: { entries: Entry[] }) {
   const [love, setLoveValue] = useState<number | null>(null);
   const [managing, setManaging] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [paused, setPaused] = useState(() => (typeof window === "undefined" ? 0 : pausedUntil()));
+  const paused = prefs.checkinPausedUntil ?? 0;
 
-  if (!item || paused > Date.now()) return null;
+  if (!loaded || !item || paused > Date.now()) return null;
   const dismissMany = (ids: string[]) => {
-    dismiss(ids);
-    setDismissed(getDismissed());
+    dismissIds(ids);
     setSel(new Set());
     toast.success(`Dismissed ${ids.length} question${ids.length === 1 ? "" : "s"}`);
     if (ids.length >= pending.length) setManaging(false);
@@ -166,8 +165,7 @@ export function CharacterCheckIn({ entries }: { entries: Entry[] }) {
     setLoveValue(null);
   };
   const never = () => {
-    dismiss(item.id);
-    setDismissed(getDismissed());
+    dismissIds([item.id]);
     setLoveValue(null);
   };
   const footer = (
@@ -195,8 +193,7 @@ export function CharacterCheckIn({ entries }: { entries: Entry[] }) {
             type="button"
             className="chip"
             onClick={() => {
-              pauseCheckIns(7);
-              setPaused(pausedUntil());
+              save.mutate({ checkinPausedUntil: Date.now() + 7 * 864e5 });
               toast("Check-ins paused for a week");
             }}
           >

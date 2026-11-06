@@ -5,6 +5,8 @@ import { Link } from "@tanstack/react-router";
 import { useEntries, getChars, fmtRating } from "@/lib/entries";
 import { useState } from "react";
 import { hallCharacters } from "@/lib/characters";
+import { usePrefs } from "@/lib/prefs";
+import { toast } from "sonner";
 import { CharacterCheckIn, CastPicker, LoveEditor } from "@/components/CharacterCheckIn";
 import { FriendRequestBadge } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
@@ -13,12 +15,13 @@ import "./hall.css";
 class Logic extends DCLogic {
   constructor(p) {
     super(p);
-    this.state = { sel: 0, rx: 0, ry: 0, hx: 30, hy: 20, lock: false, pins: { 0: true } };
+    this.state = { sel: 0, rx: 0, ry: 0, hx: 30, hy: 20, lock: false };
   }
   renderVals() {
     const m = this.props.motion ?? true;
     const s = this.state;
-    const data = ((this.props.chars as any[]) ?? []).map((c) => [c.name, c.title, c.cat, c.r, c.why, c.img, c.entryId]);
+    const pins: string[] = (this.props.pins as string[]) ?? [];
+    const data = ((this.props.chars as any[]) ?? []).map((c) => [c.name, c.title, c.cat, c.r, c.why, c.img, c.entryId, c.key]);
     const rated = Number(this.props.rated ?? 0);
     const reallyLocked = rated < 5;
     const noChars = !reallyLocked && data.length === 0;
@@ -44,14 +47,15 @@ class Logic extends DCLogic {
       img: d[5],
       p: String(k === s.sel),
       d: (k * 0.06).toFixed(2) + "s",
-      pinMark: s.pins[k] ? "PINNED" : "",
+      pinMark: d[7] && pins.includes(d[7]) ? "PINNED" : "",
       style:
         k === s.sel
           ? "background: linear-gradient(135deg, #E63946, #0A0A0F 50%, #3A86FF); box-shadow: 0 0 26px -6px rgba(230,57,70,.8)"
           : "background: rgba(248,249,250,.1)",
       pick: () => this.setState({ sel: k }),
     }));
-    const pinned = !!s.pins[s.sel];
+    const selKey = f[7];
+    const pinned = !!selKey && pins.includes(selKey);
     return {
       root: m ? "wv" : "wv rm",
       locked: reallyLocked || s.lock,
@@ -66,9 +70,9 @@ class Logic extends DCLogic {
       toggleLock: () => this.setState({ lock: !s.lock }),
       feat,
       figs,
-      pinL: pinned ? "Unpin from dashboard" : "Pin to dashboard",
+      pinL: pinned ? "Unpin from dashboard" : pins.length >= 3 ? "Pin (replaces oldest pin)" : "Pin to dashboard",
       pinP: String(pinned),
-      pin: () => this.setState({ pins: Object.assign({}, s.pins, { [s.sel]: !pinned }) }),
+      pin: () => selKey && this.props.onPin?.(selKey, !pinned),
       rx: m ? s.rx : 0,
       ry: m ? s.ry : 0,
       hx: s.hx,
@@ -118,7 +122,14 @@ export default function HallScreen() {
     }));
     return { rated: rated.length, chars };
   }, [entries, hall]);
-  const V = useDC(Logic, { rated: isLoading ? 5 : H.rated, chars: H.chars });
+  const { prefs, save: savePrefs } = usePrefs();
+  const pins = prefs.hallPins ?? [];
+  const onPin = (key: string, on: boolean) => {
+    const next = on ? [...pins.filter((k) => k !== key), key].slice(-3) : pins.filter((k) => k !== key);
+    savePrefs.mutate({ hallPins: next });
+    toast.success(on ? "Pinned to your dashboard showcase" : "Unpinned");
+  };
+  const V = useDC(Logic, { rated: isLoading ? 5 : H.rated, chars: H.chars, pins, onPin });
   const featChar = hall.find((h) => h.name === V.feat?.name);
   const addEntry = entries.find((e) => e.id === addId);
   return (

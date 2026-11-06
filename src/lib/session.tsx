@@ -221,7 +221,7 @@ export function AuthGate({ children, ownerOnly = false }: { children: ReactNode;
   return (
     <>
       {children}
-      <MobileNav isOwner={me?.role === "owner"} />
+      <MobileNav isOwner={me?.role === "owner"} avatarUrl={me?.avatarUrl ?? null} initial={me?.displayName?.[0]} />
     </>
   );
 }
