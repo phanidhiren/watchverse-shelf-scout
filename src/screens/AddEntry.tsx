@@ -44,6 +44,60 @@ function useDebounced<T>(value: T, ms: number) {
   return v;
 }
 
+/**
+ * Parse a pasted list: one title per line. Bullets / numbering are ignored.
+ * Optional rating at the end ("Death Note - 9.5", "Interstellar 8.2/10")
+ * and optional year in brackets ("Dune (2021)").
+ */
+function parsePasted(text: string) {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*(?:[-*•·]+|\d+[.)])\s*/, "").trim())
+    .filter(Boolean)
+    .map((line) => {
+      let title = line;
+      let rating: number | null = null;
+      const r = /[\s\-–—:|,]+(\d{1,2}(?:\.\d{1,2})?)\s*(?:\/\s*10)?\s*(?:⭐|★)?$/.exec(title);
+      if (r && Number(r[1]) <= 10) {
+        rating = Math.round(Number(r[1]) * 10) / 10;
+        title = title.slice(0, r.index).trim();
+      }
+      let year: number | null = null;
+      const y = /\((\d{4})\)\s*$/.exec(title);
+      if (y) {
+        year = Number(y[1]);
+        title = title.slice(0, y.index).trim();
+      }
+      return { title: title.replace(/[\s\-–—:|,]+$/, ""), rating, year };
+    })
+    .filter((x) => x.title.length > 0)
+    .slice(0, 60);
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Best search hit for one pasted line (exact titles and matching years win). */
+async function bestMatch(item: { title: string; year: number | null }) {
+  const [ani, tm] = await Promise.allSettled([searchAniList(item.title), tmdbSearch({ data: { q: item.title } })]);
+  const aniHits = ani.status === "fulfilled" ? ani.value : [];
+  const tmHits = tm.status === "fulfilled" && tm.value.ok ? tm.value.hits : [];
+  const want = norm(item.title);
+  const score = (h: any, idx: number) => {
+    let s = 0;
+    const t = norm(h.title);
+    if (t === want) s += 6;
+    else if (t.startsWith(want) || want.startsWith(t)) s += 2;
+    if (item.year && h.year === item.year) s += 4;
+    s -= idx * 0.5; // earlier results are better matches
+    return s;
+  };
+  const ranked = [
+    ...aniHits.map((h, i) => ({ h, s: score(h, i) + 0.5 })), // slight anime preference on ties
+    ...tmHits.map((h, i) => ({ h, s: score(h, i) })),
+  ].sort((a, b) => b.s - a.s);
+  return ranked[0] && ranked[0].s > -1 ? ranked[0].h : null;
+}
+
 const emptySubs = () => Object.fromEntries(SUB_KEYS.map((k) => [k, null]));
 
 /** Season / episode only make sense for episodic titles. */
@@ -262,6 +316,9 @@ export default function AddEntryScreen() {
       setBatch(batch.filter((r) => r.externalId !== hit.externalId));
       return;
     }
+    addHit(hit, null);
+  }
+  function addHit(hit: any, rating: number | null, status = "Completed") {
     const d = hitDefaults(hit);
     const key = hit.externalId;
     const row = {
@@ -275,13 +332,13 @@ export default function AddEntryScreen() {
       cat: d.cat,
       format: d.format,
       lang: d.lang,
-      status: "Completed",
-      rating: null,
+      status,
+      rating,
       genres: hit.genres ?? [],
       runtime: hit.duration ?? null,
       totalEps: hit.episodes ?? null,
     };
-    setBatch((b) => [row, ...b]);
+    setBatch((b) => (b.some((r) => r.key === key) ? b : [...b, row]));
     if (hit.source === "tmdb") {
       tmdbDetails({ data: { externalId: hit.externalId } }).then((det) => {
         if (!det) return;
@@ -310,6 +367,39 @@ export default function AddEntryScreen() {
       { key: "manual-" + Date.now(), externalId: null, source: "manual", title: q.trim(), year: null, posterUrl: null, backdropUrl: null, cat: "Movie", format: "Film", lang: "", status: "Completed", rating: null, genres: [], runtime: null, totalEps: null, manual: true },
       ...b,
     ]);
+  }
+  // ---------- Paste a list ----------
+  const [pasteText, setPasteText] = useState("");
+  const [pasteProgress, setPasteProgress] = useState<{ done: number; total: number } | null>(null);
+  async function pasteAll() {
+    const items = parsePasted(pasteText);
+    if (!items.length) return toast.error("Paste at least one title — one per line.");
+    setPasteProgress({ done: 0, total: items.length });
+    let found = 0;
+    const missed: string[] = [];
+    for (let i = 0; i < items.length; i += 3) {
+      const chunk = items.slice(i, i + 3);
+      const hits = await Promise.all(chunk.map((it) => bestMatch(it)));
+      chunk.forEach((it, k) => {
+        const hit = hits[k];
+        if (hit) {
+          found += 1;
+          addHit(hit, it.rating, it.rating != null ? "Completed" : "Completed");
+        } else {
+          missed.push(it.title);
+          setBatch((b) => [
+            ...b,
+            { key: "manual-" + Date.now() + "-" + i + "-" + k, externalId: null, source: "manual", title: it.title, year: it.year, posterUrl: null, backdropUrl: null, cat: "Movie", format: "Film", lang: "", status: "Completed", rating: it.rating, genres: [], runtime: null, totalEps: null, manual: true },
+          ]);
+        }
+      });
+      setPasteProgress({ done: Math.min(items.length, i + 3), total: items.length });
+    }
+    setPasteProgress(null);
+    setPasteText("");
+    if (missed.length)
+      toast.info(`Matched ${found} of ${items.length}. Couldn't find: ${missed.slice(0, 3).join(", ")}${missed.length > 3 ? "…" : ""} — added as manual rows.`);
+    else toast.success(`Matched all ${found} titles — check them, then Save all.`);
   }
   const updRow = (key, patch) => setBatch((b) => b.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   async function saveBatch() {
@@ -651,6 +741,29 @@ export default function AddEntryScreen() {
             >
               {editId ? null : (
                 <>
+                  {mode === "bulk" ? (
+                    <div className="fl">
+                      <span>Paste a list · one title per line</span>
+                      <textarea
+                        className="inp"
+                        style={{ minHeight: "150px", padding: "12px 14px", lineHeight: "1.5", resize: "vertical" }}
+                        placeholder={"Death Note - 9.5\nInterstellar 8.2\nAttack on Titan\nDune (2021) 7.9"}
+                        value={pasteText}
+                        onChange={(e) => setPasteText(e.target.value)}
+                      ></textarea>
+                      <span style={{ fontSize: "12px", color: "#A8B2C1", fontWeight: "400" }}>
+                        Add a rating at the end of a line (e.g. “- 8.5”) and it's filled in for you.
+                      </span>
+                      <button
+                        className={"btn btn-p" + (pasteProgress ? " wv-busy" : "")}
+                        onClick={pasteAll}
+                        disabled={!!pasteProgress}
+                      >
+                        {pasteProgress ? `Finding ${pasteProgress.done} / ${pasteProgress.total}…` : "Find all titles"}
+                      </button>
+                      <div style={{ height: "1px", background: "rgba(248,249,250,.08)", margin: "6px 0" }}></div>
+                    </div>
+                  ) : null}
                   <label className="fl">
                     Search a title
                     <input
