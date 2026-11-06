@@ -537,7 +537,7 @@ export default function TitleDetailScreen() {
                   </div>
                 </section>
               ) : null}
-              {e.liked_text || e.disliked_text ? (
+              {e.liked_text || e.disliked_text || e.liked_tags?.length || e.disliked_tags?.length ? (
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "20px" }}>
                   <section
                     className="glass"
@@ -546,9 +546,20 @@ export default function TitleDetailScreen() {
                     <h2 className="lbl" style={{ margin: "0", color: "#8FB6FF" }}>
                       What I liked
                     </h2>
-                    <p style={{ margin: "0", fontSize: "16px", lineHeight: "1.6", color: "#E1E6EE", whiteSpace: "pre-line" }}>
-                      {e.liked_text || "—"}
-                    </p>
+                    {e.liked_tags?.length ? (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {e.liked_tags.map((x) => (
+                          <span key={x} className="chip b on" style={{ cursor: "default" }}>
+                            {x}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    {e.liked_text || !e.liked_tags?.length ? (
+                      <p style={{ margin: "0", fontSize: "16px", lineHeight: "1.6", color: "#E1E6EE", whiteSpace: "pre-line" }}>
+                        {e.liked_text || "—"}
+                      </p>
+                    ) : null}
                   </section>
                   <section
                     className="glass"
@@ -557,9 +568,20 @@ export default function TitleDetailScreen() {
                     <h2 className="lbl" style={{ margin: "0", color: "#FF9AA2" }}>
                       What I didn't like
                     </h2>
-                    <p style={{ margin: "0", fontSize: "16px", lineHeight: "1.6", color: "#E1E6EE", whiteSpace: "pre-line" }}>
-                      {e.disliked_text || "—"}
-                    </p>
+                    {e.disliked_tags?.length ? (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {e.disliked_tags.map((x) => (
+                          <span key={x} className="chip on" style={{ cursor: "default" }}>
+                            {x}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    {e.disliked_text || !e.disliked_tags?.length ? (
+                      <p style={{ margin: "0", fontSize: "16px", lineHeight: "1.6", color: "#E1E6EE", whiteSpace: "pre-line" }}>
+                        {e.disliked_text || "—"}
+                      </p>
+                    ) : null}
                   </section>
                 </div>
               ) : null}

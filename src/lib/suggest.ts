@@ -49,6 +49,22 @@ const GENRE_WORDS = [
   "Sci-Fi", "Thriller", "Psychological", "Supernatural", "Sports", "Music", "War", "Slice of Life", "Mecha",
 ];
 
+/** Quick-tap tags → the genres they say something about. */
+const TAG_GENRES: Record<string, string[]> = {
+  "Plot twists": ["Mystery", "Thriller"],
+  "Mind games": ["Psychological", "Thriller", "Mystery"],
+  "Action scenes": ["Action", "Adventure"],
+  Funny: ["Comedy"],
+  Emotional: ["Drama"],
+  Romance: ["Romance"],
+  "World-building": ["Fantasy", "Sci-Fi"],
+  "Too dark": ["Horror", "Crime"],
+  "Slow pacing": ["Drama", "Slice of Life"],
+  "Cringe dialogue": ["Romance"],
+  "Bad CGI": ["Action", "Sci-Fi"],
+  Confusing: ["Sci-Fi", "Psychological"],
+};
+
 type Profile = {
   mean: number;
   genre: Map<string, number>;
@@ -77,6 +93,8 @@ export function buildProfile(entries: Entry[]): Profile {
     // Genre words in your notes nudge that genre up / down.
     const liked = (e.liked_text ?? "").toLowerCase();
     const disliked = (e.disliked_text ?? "").toLowerCase();
+    for (const t of e.liked_tags ?? []) for (const gg of TAG_GENRES[t] ?? []) add(g, gg, 1);
+    for (const t of e.disliked_tags ?? []) for (const gg of TAG_GENRES[t] ?? []) add(g, gg, -1);
     for (const w of GENRE_WORDS) {
       const lw = w.toLowerCase();
       if (liked.includes(lw)) add(g, w, 1.2);

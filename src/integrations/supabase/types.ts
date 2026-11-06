@@ -20,6 +20,7 @@ export type Database = {
           category: string
           created_at: string
           disliked_text: string | null
+          disliked_tags: string[]
           episode: number | null
           external_id: string | null
           favourite_characters: Json
@@ -29,6 +30,7 @@ export type Database = {
           hidden_from_friends: boolean
           id: string
           liked_text: string | null
+          liked_tags: string[]
           original_language: string | null
           platform: string | null
           poster_url: string | null
@@ -54,6 +56,7 @@ export type Database = {
           category?: string
           created_at?: string
           disliked_text?: string | null
+          disliked_tags?: string[]
           episode?: number | null
           external_id?: string | null
           favourite_characters?: Json
@@ -63,6 +66,7 @@ export type Database = {
           hidden_from_friends?: boolean
           id?: string
           liked_text?: string | null
+          liked_tags?: string[]
           original_language?: string | null
           platform?: string | null
           poster_url?: string | null
@@ -88,6 +92,7 @@ export type Database = {
           category?: string
           created_at?: string
           disliked_text?: string | null
+          disliked_tags?: string[]
           episode?: number | null
           external_id?: string | null
           favourite_characters?: Json
@@ -97,6 +102,7 @@ export type Database = {
           hidden_from_friends?: boolean
           id?: string
           liked_text?: string | null
+          liked_tags?: string[]
           original_language?: string | null
           platform?: string | null
           poster_url?: string | null

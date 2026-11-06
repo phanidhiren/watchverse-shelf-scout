@@ -35,6 +35,19 @@ const FORMATS = [
   "Documentary",
   "Short",
 ];
+const LIKE_TAGS = [
+  "Great story", "Plot twists", "Amazing characters", "Mind games", "Action scenes", "Funny", "Emotional",
+  "Romance", "Soundtrack", "Visuals", "Acting", "World-building", "Great ending", "Rewatchable",
+];
+const DISLIKE_TAGS = [
+  "Slow pacing", "Weak ending", "Too long", "Predictable", "Boring middle", "Filler episodes",
+  "Bad CGI", "Cringe dialogue", "Confusing", "Too dark", "Weak villain",
+];
+const LAST_PLATFORM_KEY = "wv_last_platform";
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 const PLATFORMS = ["Netflix", "Prime Video", "Crunchyroll", "JioHotstar", "SonyLIV", "ZEE5", "YouTube", "Cinema", "Other"];
 const LANGS = [...new Set(Object.values(LANG_NAMES))].sort();
 
@@ -120,7 +133,12 @@ export default function AddEntryScreen() {
   const { data: existing } = useEntry(editId);
   const save = useSaveEntry();
 
-  const [mode, setMode] = useState<"quick" | "full" | "bulk">("full");
+  const [mode, setMode] = useState<"single" | "bulk">("single");
+  const [likedTags, setLikedTags] = useState<string[]>([]);
+  const [dislikedTags, setDislikedTags] = useState<string[]>([]);
+  const [openTake, setOpenTake] = useState(false);
+  const [openMore, setOpenMore] = useState(false);
+  const [subsOpen, setSubsOpen] = useState(false);
   const bulkSave = useBulkInsert();
   const { data: library = [] } = useEntries();
   // One entry per title: same TMDB/AniList id, or same title when added manually.
@@ -170,6 +188,15 @@ export default function AddEntryScreen() {
   const [spoilFocus, setSpoilFocus] = useState(false);
   const prefilled = useRef(false);
 
+  // New entries remember the last platform you used.
+  useEffect(() => {
+    if (editId) return;
+    try {
+      const p = localStorage.getItem(LAST_PLATFORM_KEY);
+      if (p) setPlatform(p);
+    } catch {}
+  }, [editId]);
+
   // Edit mode: prefill once from the saved entry.
   useEffect(() => {
     if (!existing || prefilled.current) return;
@@ -198,7 +225,12 @@ export default function AddEntryScreen() {
     setMetaGenres(e.genres ?? []);
     setGenres(g);
     setGenreOn(g);
-    setSubs({ ...emptySubs(), ...getSubs(e) });
+    const savedSubs = getSubs(e);
+    setSubs({ ...emptySubs(), ...savedSubs });
+    setSubsOpen(Object.keys(savedSubs).length > 0);
+    setLikedTags(e.liked_tags ?? []);
+    setDislikedTags(e.disliked_tags ?? []);
+    setOpenTake(!!(e.liked_tags?.length || e.disliked_tags?.length || e.liked_text || e.disliked_text));
     setLiked(e.liked_text ?? "");
     setDisliked(e.disliked_text ?? "");
     setFavs(getChars(e));
@@ -486,12 +518,13 @@ export default function AddEntryScreen() {
       year,
       category: cat,
       status,
-      rating,
+      rating: status === "Plan to watch" ? null : rating,
       total_episodes: totalEps,
       runtime_minutes: runtime,
     };
-    if (mode === "full") {
-      const subOut = Object.fromEntries(Object.entries(subs).filter(([, v]) => v != null));
+    {
+      const subOut = subsOpen ? Object.fromEntries(Object.entries(subs).filter(([, v]) => v != null)) : getSubs(existing ?? {});
+      const fin = finished || (!editId && status === "Completed" ? today() : "");
       Object.assign(values, {
         format: format || null,
         original_language: lang || null,
@@ -500,12 +533,14 @@ export default function AddEntryScreen() {
         season: episodic ? num(season) : null,
         episode: episodic ? num(episode) : null,
         started_at: started || null,
-        finished_at: finished || null,
+        finished_at: fin || null,
         genres: genreList.filter((g) => metaGenres.includes(g)),
         tags: genreList.filter((g) => !metaGenres.includes(g)),
         sub_ratings: subOut,
         liked_text: liked.trim() || null,
         disliked_text: disliked.trim() || null,
+        liked_tags: likedTags,
+        disliked_tags: dislikedTags,
         favourite_characters: favs.map((c) => ({
           name: c.name,
           image_url: c.image_url ?? null,
@@ -514,13 +549,10 @@ export default function AddEntryScreen() {
         })),
         spoiler_notes: spoiler.trim() || null,
       });
-    } else if (!editId) {
-      Object.assign(values, {
-        format: format || null,
-        original_language: lang || null,
-        genres: genreList.filter((g) => metaGenres.includes(g)),
-      });
     }
+    try {
+      if (platform) localStorage.setItem(LAST_PLATFORM_KEY, platform);
+    } catch {}
     try {
       const row = await save.mutateAsync({ id: editId, values });
       toast.success(editId ? "Entry updated" : `“${row.title}” added to your library`);
@@ -761,11 +793,8 @@ export default function AddEntryScreen() {
                 background: "#12131A",
               }}
             >
-              <button className={chip(mode === "quick")} onClick={() => setMode("quick")} aria-pressed={String(mode === "quick")}>
-                Quick add
-              </button>
-              <button className={chip(mode === "full")} onClick={() => setMode("full")} aria-pressed={String(mode === "full")}>
-                Full entry
+              <button className={chip(mode === "single")} onClick={() => setMode("single")} aria-pressed={String(mode === "single")}>
+                Log one
               </button>
               {editId ? null : (
                 <button className={chip(mode === "bulk")} onClick={() => setMode("bulk")} aria-pressed={String(mode === "bulk")}>
@@ -969,33 +998,12 @@ export default function AddEntryScreen() {
                 minWidth: "0",
                 display: "flex",
                 flexDirection: "column",
-                gap: "24px",
+                gap: "18px",
               }}
             >
+              {/* ---------- ESSENTIALS ---------- */}
               <div className="glass" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
-                <span className="lbl">Your rating</span>
-                <RatingSlider value={rating} onChange={setRating} />
-              </div>
-              <div
-                className="glass"
-                style={{
-                  padding: "24px",
-                  display: "grid",
-                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                  gap: "20px",
-                }}
-              >
-                <div className="fl" style={{ gridColumn: "1 / -1" }}>
-                  Category
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                    {CATEGORIES.map((c) => (
-                      <button key={c} className={chip(cat === c)} onClick={() => setCat(c)} aria-pressed={String(cat === c)}>
-                        {c}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="fl" style={{ gridColumn: "1 / -1" }}>
+                <div className="fl">
                   Status
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                     {STATUSES.map((c) => (
@@ -1005,82 +1013,278 @@ export default function AddEntryScreen() {
                     ))}
                   </div>
                 </div>
-                {mode === "full" ? (
-                  <>
-                    <label className="fl">
-                      Type / format
-                      <select className="inp" value={format} onChange={(e) => setFormat(e.target.value)}>
-                        <option value="">—</option>
-                        {[...new Set([...(format ? [format] : []), ...FORMATS])].map((o) => (
-                          <option key={o}>{o}</option>
-                        ))}
-                      </select>
+                {status === "Plan to watch" ? (
+                  <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
+                    No rating needed yet — save it and rate it when you've watched it.
+                  </span>
+                ) : (
+                  <div className="fl">
+                    {status === "Watching" || status === "On hold" ? "Rating so far · optional" : status === "Dropped" ? "Rating · optional" : "Your rating"}
+                    <RatingSlider value={rating} onChange={setRating} />
+                  </div>
+                )}
+                {episodic && (status === "Watching" || status === "Rewatching" || status === "On hold" || status === "Dropped") ? (
+                  <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "flex-end" }}>
+                    <label className="fl" style={{ width: "110px" }}>
+                      Season
+                      <input className="inp" type="number" min="0" value={season} onChange={(e) => setSeason(e.target.value)} />
                     </label>
-                    <label className="fl">
-                      Original language
-                      <select className="inp" value={lang} onChange={(e) => setLang(e.target.value)}>
-                        <option value="">—</option>
-                        {[...new Set([...(lang ? [lang] : []), ...LANGS])].map((o) => (
-                          <option key={o}>{o}</option>
-                        ))}
-                      </select>
+                    <label className="fl" style={{ width: "150px" }}>
+                      {status === "Dropped" ? "Dropped at episode" : "Episode"}
+                      {totalEps ? ` (of ${totalEps})` : ""}
+                      <input className="inp" type="number" min="0" value={episode} onChange={(e) => setEpisode(e.target.value)} />
                     </label>
-                    <div className="fl">
-                      Watched in
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        {["Sub", "Dub", "Original"].map((w) => (
-                          <button
-                            key={w}
-                            className={chip(watchedIn === w, true)}
-                            aria-pressed={String(watchedIn === w)}
-                            onClick={() => setWatchedIn(watchedIn === w ? null : w)}
-                          >
-                            {w}
-                          </button>
-                        ))}
-                      </div>
+                    <button className="btn btn-g" onClick={() => setEpisode(String((parseInt(episode, 10) || 0) + 1))}>
+                      +1 episode
+                    </button>
+                  </div>
+                ) : null}
+                {/* Auto-filled details, shown as one line */}
+                {manual && source === "manual" ? (
+                  <div className="fl">
+                    Category
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                      {CATEGORIES.map((c) => (
+                        <button key={c} className={chip(cat === c)} onClick={() => setCat(c)} aria-pressed={String(cat === c)}>
+                          {c}
+                        </button>
+                      ))}
                     </div>
-                    <label className="fl">
-                      Platform
-                      <select className="inp" value={platform} onChange={(e) => setPlatform(e.target.value)}>
-                        <option value="">—</option>
-                        {[...new Set([...(platform ? [platform] : []), ...PLATFORMS])].map((o) => (
-                          <option key={o}>{o}</option>
-                        ))}
-                      </select>
-                    </label>
-                    {episodic ? (
-                      <>
+                  </div>
+                ) : title ? (
+                  <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
+                    <span style={{ color: "#8FD18F" }}>✓ </span>
+                    {[cat, format, lang, watchedIn, totalEps ? `${totalEps} eps` : null, runtime ? `${runtime} min` : null, ...genreOn.slice(0, 3)]
+                      .filter(Boolean)
+                      .join(" · ")}{" "}
+                    ·{" "}
+                    <a
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setOpenMore(true);
+                      }}
+                    >
+                      edit
+                    </a>
+                  </span>
+                ) : null}
+              </div>
+
+              {/* ---------- YOUR TAKE ---------- */}
+              {status === "Plan to watch" ? null : (
+                <div className="glass" style={{ padding: openTake ? "22px 24px" : "0", display: "flex", flexDirection: "column", gap: "16px" }}>
+                  <button
+                    type="button"
+                    className="wv-fold"
+                    onClick={() => setOpenTake(!openTake)}
+                    aria-expanded={openTake}
+                    style={openTake ? { padding: "0" } : undefined}
+                  >
+                    <span>{openTake ? "−" : "＋"} Your take</span>
+                    <em>
+                      {likedTags.length + dislikedTags.length
+                        ? `${likedTags.length} 👍 · ${dislikedTags.length} 👎`
+                        : status === "Dropped"
+                          ? "what put you off?"
+                          : "tap what you loved"}
+                    </em>
+                  </button>
+                  {openTake ? (
+                    <>
+                      <div className="fl">
+                        <span style={{ color: "#8FB6FF" }}>Loved</span>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                          {LIKE_TAGS.map((t) => {
+                            const on = likedTags.includes(t);
+                            return (
+                              <button key={t} type="button" className={chip(on, true)} aria-pressed={String(on)} onClick={() => setLikedTags(on ? likedTags.filter((x) => x !== t) : [...likedTags, t])}>
+                                {t}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="fl">
+                        <span style={{ color: "#FF9AA2" }}>Didn't love</span>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                          {DISLIKE_TAGS.map((t) => {
+                            const on = dislikedTags.includes(t);
+                            return (
+                              <button key={t} type="button" className={chip(on)} aria-pressed={String(on)} onClick={() => setDislikedTags(on ? dislikedTags.filter((x) => x !== t) : [...dislikedTags, t])}>
+                                {t}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "14px" }}>
                         <label className="fl">
-                          Season
+                          <span style={{ color: "#8FB6FF" }}>Anything else you liked? · optional</span>
+                          <textarea className="inp" value={liked} onChange={(e) => setLiked(e.target.value)} placeholder="A scene, a character, an idea…"></textarea>
+                        </label>
+                        <label className="fl">
+                          <span style={{ color: "#FF9AA2" }}>Anything that didn't land? · optional</span>
+                          <textarea className="inp" value={disliked} onChange={(e) => setDisliked(e.target.value)} placeholder="Pacing, ending…"></textarea>
+                        </label>
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+              )}
+
+              {/* ---------- MORE DETAILS ---------- */}
+              <div className="glass" style={{ padding: openMore ? "22px 24px" : "0", display: "flex", flexDirection: "column", gap: "18px" }}>
+                <button type="button" className="wv-fold" onClick={() => setOpenMore(!openMore)} aria-expanded={openMore} style={openMore ? { padding: "0" } : undefined}>
+                  <span>{openMore ? "−" : "＋"} More details</span>
+                  <em>
+                    {[favs.length ? `${favs.length} favourite${favs.length === 1 ? "" : "s"}` : "characters", "sub-ratings", "dates", "platform", "notes"].join(" · ")}
+                  </em>
+                </button>
+                {openMore ? (
+                  <>
+                    {/* Characters */}
+                    <div className="fl">
+                      Favourite characters
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                        {chars.length === 0 ? (
+                          <span style={{ fontSize: "13px", color: "#A8B2C1", fontWeight: "400" }}>
+                            {loadingDetails ? "Loading the cast…" : "Pick a title from the search to see its characters."}
+                          </span>
+                        ) : null}
+                        {chars.map((c) => {
+                          const on = favs.some((f) => f.name === c.name);
+                          return (
+                            <button
+                              key={c.source_id ?? c.name}
+                              className={chip(on)}
+                              aria-pressed={String(on)}
+                              onClick={() => setFavs(on ? favs.filter((f) => f.name !== c.name) : [...favs, { ...c, love: c.love ?? rating ?? 8 }])}
+                            >
+                              {on ? "★ " : ""}
+                              {c.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {favs.map((c) => (
+                        <div key={c.name} style={{ display: "flex", flexDirection: "column", gap: "4px", fontWeight: "400" }}>
+                          <span className="lbl" style={{ fontSize: "10px" }}>
+                            How much do you love {c.name}?
+                          </span>
+                          <RatingSlider
+                            compact
+                            value={c.love ?? null}
+                            label={`Character love for ${c.name}`}
+                            onChange={(v) => setFavs(favs.map((x) => (x.name === c.name ? { ...x, love: v } : x)))}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    {/* Sub-ratings */}
+                    {status === "Plan to watch" ? null : subsOpen ? (
+                      <div className="fl">
+                        Sub-ratings · start at your overall score
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px 28px", fontWeight: "400" }}>
+                          {SUB_KEYS.map((k) => {
+                            const v = subs[k];
+                            return (
+                              <label key={k} className="fl">
+                                <span style={{ display: "flex", justifyContent: "space-between" }}>
+                                  {subLabel(k, cat)}
+                                  <span className="bo" style={{ color: "#D4AF37" }}>
+                                    {v == null ? "—" : Number(v).toFixed(1)}
+                                  </span>
+                                </span>
+                                <input className="rng" type="range" min="0" max="10" step="0.1" value={v ?? rating ?? 5} onChange={(e) => setSubs({ ...subs, [k]: Number(e.target.value) })} />
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-g"
+                        style={{ alignSelf: "flex-start" }}
+                        onClick={() => {
+                          const base = rating ?? 7;
+                          setSubs(Object.fromEntries(SUB_KEYS.map((k) => [k, subs[k] ?? base])));
+                          setSubsOpen(true);
+                        }}
+                      >
+                        Rate in detail (story, characters, music…)
+                      </button>
+                    )}
+                    {/* Details */}
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+                      <label className="fl">
+                        Category
+                        <select className="inp" value={cat} onChange={(e) => setCat(e.target.value)}>
+                          {CATEGORIES.map((o) => (
+                            <option key={o}>{o}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="fl">
+                        Type / format
+                        <select className="inp" value={format} onChange={(e) => setFormat(e.target.value)}>
+                          <option value="">—</option>
+                          {[...new Set([...(format ? [format] : []), ...FORMATS])].map((o) => (
+                            <option key={o}>{o}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="fl">
+                        Original language
+                        <select className="inp" value={lang} onChange={(e) => setLang(e.target.value)}>
+                          <option value="">—</option>
+                          {[...new Set([...(lang ? [lang] : []), ...LANGS])].map((o) => (
+                            <option key={o}>{o}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="fl">
+                        Platform
+                        <select className="inp" value={platform} onChange={(e) => setPlatform(e.target.value)}>
+                          <option value="">—</option>
+                          {[...new Set([...(platform ? [platform] : []), ...PLATFORMS])].map((o) => (
+                            <option key={o}>{o}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="fl">
+                        Watched in
+                        <div style={{ display: "flex", gap: "8px" }}>
+                          {["Sub", "Dub", "Original"].map((w) => (
+                            <button key={w} className={chip(watchedIn === w, true)} aria-pressed={String(watchedIn === w)} onClick={() => setWatchedIn(watchedIn === w ? null : w)}>
+                              {w}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {episodic && !(status === "Watching" || status === "Rewatching" || status === "On hold" || status === "Dropped") ? (
+                        <label className="fl">
+                          Seasons watched
                           <input className="inp" type="number" min="0" value={season} onChange={(e) => setSeason(e.target.value)} />
                         </label>
-                        <label className="fl">
-                          Episode{totalEps ? ` (of ${totalEps})` : ""}
-                          <input className="inp" type="number" min="0" value={episode} onChange={(e) => setEpisode(e.target.value)} />
-                        </label>
-                      </>
-                    ) : null}
-                    <label className="fl">
-                      Started
-                      <input className="inp" type="date" value={started} onChange={(e) => setStarted(e.target.value)} />
-                    </label>
-                    <label className="fl">
-                      Finished
-                      <input className="inp" type="date" value={finished} onChange={(e) => setFinished(e.target.value)} />
-                    </label>
-                    <div className="fl" style={{ gridColumn: "1 / -1" }}>
+                      ) : null}
+                      <label className="fl">
+                        Started
+                        <input className="inp" type="date" value={started} onChange={(e) => setStarted(e.target.value)} />
+                      </label>
+                      <label className="fl">
+                        Finished
+                        <input className="inp" type="date" value={finished} onChange={(e) => setFinished(e.target.value)} />
+                      </label>
+                    </div>
+                    <div className="fl">
                       Genres & tags
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                         {genres.map((g) => {
                           const on = genreOn.includes(g);
                           return (
-                            <button
-                              key={g}
-                              className={chip(on)}
-                              aria-pressed={String(on)}
-                              onClick={() => setGenreOn(on ? genreOn.filter((x) => x !== g) : [...genreOn, g])}
-                            >
+                            <button key={g} className={chip(on)} aria-pressed={String(on)} onClick={() => setGenreOn(on ? genreOn.filter((x) => x !== g) : [...genreOn, g])}>
                               {g}
                             </button>
                           );
@@ -1113,94 +1317,6 @@ export default function AddEntryScreen() {
                         )}
                       </div>
                     </div>
-                  </>
-                ) : null}
-              </div>
-              {mode === "full" ? (
-                <>
-                  <div className="glass" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}>
-                    <span className="lbl">Sub-ratings · optional</span>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "14px 28px" }}>
-                      {SUB_KEYS.map((k) => {
-                        const v = subs[k];
-                        return (
-                          <label key={k} className="fl">
-                            <span style={{ display: "flex", justifyContent: "space-between" }}>
-                              {subLabel(k, cat)}
-                              <span className="bo" style={{ color: v == null ? "#A8B2C1" : "#D4AF37" }}>
-                                {v == null ? "—" : Number(v).toFixed(1)}
-                              </span>
-                            </span>
-                            <input
-                              className="rng"
-                              type="range"
-                              min="0"
-                              max="10"
-                              step="0.1"
-                              value={v ?? 5}
-                              style={{ opacity: v == null ? 0.45 : 1 }}
-                              onChange={(e) => setSubs({ ...subs, [k]: Number(e.target.value) })}
-                            />
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "20px" }}>
-                    <label className="fl glass" style={{ padding: "20px" }}>
-                      <span style={{ color: "#8FB6FF" }}>What I liked</span>
-                      <textarea className="inp" value={liked} onChange={(e) => setLiked(e.target.value)} placeholder="The moments, characters or ideas that stuck with you"></textarea>
-                    </label>
-                    <label className="fl glass" style={{ padding: "20px" }}>
-                      <span style={{ color: "#FF9AA2" }}>What I didn't like</span>
-                      <textarea className="inp" value={disliked} onChange={(e) => setDisliked(e.target.value)} placeholder="Pacing, ending, anything that didn't land"></textarea>
-                    </label>
-                  </div>
-                  <div className="glass" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "14px" }}>
-                    <span className="lbl">Favourite character · from the cast list</span>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                      {chars.length === 0 ? (
-                        <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
-                          {loadingDetails ? "Loading the cast…" : "Pick a title from the search to see its characters."}
-                        </span>
-                      ) : null}
-                      {chars.map((c) => {
-                        const on = favs.some((f) => f.name === c.name);
-                        return (
-                          <button
-                            key={c.source_id ?? c.name}
-                            className={chip(on)}
-                            aria-pressed={String(on)}
-                            onClick={() =>
-                              setFavs(on ? favs.filter((f) => f.name !== c.name) : [...favs, { ...c, love: c.love ?? rating ?? 8 }])
-                            }
-                          >
-                            {on ? "★ " : ""}
-                            {c.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {favs.length ? (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                        <span style={{ fontSize: "12px", color: "#A8B2C1" }}>
-                          Character love ranks your Hall of Characters — it can be higher than the title's rating.
-                        </span>
-                        {favs.map((c) => (
-                          <div key={c.name} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                            <span className="lbl" style={{ fontSize: "10px" }}>
-                              How much do you love {c.name}?
-                            </span>
-                            <RatingSlider
-                              compact
-                              value={c.love ?? null}
-                              label={`Character love for ${c.name}`}
-                              onChange={(v) => setFavs(favs.map((x) => (x.name === c.name ? { ...x, love: v } : x)))}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
                     <label className="fl">
                       Spoiler notes · blurred until clicked
                       <textarea
@@ -1213,10 +1329,12 @@ export default function AddEntryScreen() {
                         placeholder="Only you can see these"
                       ></textarea>
                     </label>
-                  </div>
-                </>
-              ) : null}
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", flexWrap: "wrap" }}>
+                  </>
+                ) : null}
+              </div>
+
+              {/* ---------- STICKY SAVE ---------- */}
+              <div className="wv-savebar">
                 {editId ? (
                   <Link to="/title" search={{ id: editId }} className="btn btn-g">
                     Cancel
@@ -1227,10 +1345,11 @@ export default function AddEntryScreen() {
                   </Link>
                 )}
                 <button className={"btn btn-p" + (save.isPending ? " wv-busy" : "")} onClick={onSave} disabled={save.isPending}>
-                  {save.isPending ? "Saving…" : editId ? "Save changes" : "Save entry"}
+                  {save.isPending ? "Saving…" : editId ? "Save changes" : status === "Plan to watch" ? "Add to Plan to watch" : "Save entry"}
                 </button>
               </div>
             </section>
+
             )}
           </div>
         </main>{" "}
