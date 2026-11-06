@@ -252,12 +252,11 @@ export type Database = {
       check_invite: { Args: { _code: string }; Returns: boolean }
       find_member: {
         Args: { _q: string }
-        Returns: { display_name: string; id: string; username: string }[]
-      }
-      redeem_invite: { Args: { _code: string }; Returns: string }
-      my_friend_people: {
-        Args: never
-        Returns: { display_name: string; id: string; username: string; visibility: string }[]
+        Returns: {
+          display_name: string
+          id: string
+          username: string
+        }[]
       }
       has_role: {
         Args: {
@@ -266,6 +265,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      my_friend_people: {
+        Args: never
+        Returns: {
+          display_name: string
+          id: string
+          username: string
+          visibility: string
+        }[]
+      }
+      redeem_invite: { Args: { _code: string }; Returns: string }
     }
     Enums: {
       app_role: "owner" | "member"
