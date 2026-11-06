@@ -214,6 +214,7 @@ export default function FriendsScreen() {
             }}
           >
             WATCHVERSE
+            <small className="wv-by">by <b>R. Phani Dhiren</b></small>
           </span>{" "}
           <Link to="/dashboard">
             <svg

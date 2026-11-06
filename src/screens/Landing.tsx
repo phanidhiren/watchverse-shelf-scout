@@ -301,7 +301,7 @@ export default function LandingScreen() {
                   LOG & RATE
                 </h3>{" "}
                 <p style={{ margin: "0", fontSize: "15px", color: "#A8B2C1", lineHeight: "1.55" }}>
-                  Half-star ratings, sub-scores for story, characters and music, plus what you liked
+                  0–10 ratings, sub-scores for story, characters and music, plus what you liked
                   and didn't.
                 </p>{" "}
               </div>{" "}
@@ -476,6 +476,7 @@ export default function LandingScreen() {
             {" "}
             <span className="cz" style={{ fontSize: "16px", fontWeight: "700" }}>
               WATCHVERSE
+              <small className="wv-by wv-by-keep">by <b>AshBorn</b></small>
             </span>{" "}
             <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
               Title data and images from TMDB and AniList.

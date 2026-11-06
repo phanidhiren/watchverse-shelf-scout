@@ -80,6 +80,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "WATCHVERSE" },
+      { name: "author", content: "R. Phani Dhiren" },
       { name: "description", content: "Log movies, series and anime and get suggestions that know your taste." },
     ],
     links: [

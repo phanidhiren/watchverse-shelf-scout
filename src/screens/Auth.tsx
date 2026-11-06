@@ -182,6 +182,7 @@ export default function AuthScreen() {
             }}
           >
             WATCHVERSE
+            <small className="wv-by wv-by-auth">by <b>R. Phani Dhiren</b></small>
           </Link>{" "}
           <div
             style={{
