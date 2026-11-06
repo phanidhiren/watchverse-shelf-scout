@@ -184,3 +184,96 @@ html:not([data-role="owner"]) a[href="/admin"] {
 
 /* Search results dropdown on Add entry */
 .wv-busy { opacity: 0.6; pointer-events: none; }
+
+/* ---- Rating slider (0.0–10.0) ---- */
+.wv-rate { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.wv-rate-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.wv-rate-num {
+  font-family: "Black Ops One", Impact, sans-serif;
+  font-size: 56px;
+  line-height: 1;
+  color: #d4af37;
+  text-shadow: 0 0 24px rgba(212, 175, 55, 0.55);
+  min-width: 2.6ch;
+  font-variant-numeric: tabular-nums;
+}
+.wv-rate-of { font-family: "Black Ops One", Impact, sans-serif; font-size: 18px; color: #a8b2c1; }
+.wv-rate-word {
+  font-family: "Black Ops One", Impact, sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #e63946;
+  margin-left: 6px;
+}
+.wv-rate-tools { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+.wv-rate-step,
+.wv-rate-clear {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(248, 249, 250, 0.16);
+  background: rgba(248, 249, 250, 0.04);
+  color: #f8f9fa;
+  font: 600 18px Inter, sans-serif;
+  cursor: pointer;
+}
+.wv-rate-clear { font-size: 12px; padding: 0 10px; color: #a8b2c1; }
+.wv-rate-step:hover,
+.wv-rate-clear:hover { border-color: #e63946; }
+.wv-rate-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  border-radius: 12px;
+  outline: none;
+  cursor: pointer;
+  background:
+    linear-gradient(90deg, #c1121f 0%, #e63946 calc(var(--p) * 0.55), #d4af37 var(--p), transparent var(--p)),
+    #1b1d27;
+  box-shadow: inset 0 0 0 1px rgba(248, 249, 250, 0.08), 0 0 22px -6px rgba(230, 57, 70, 0.7);
+  transition: box-shadow 0.25s;
+}
+.wv-rate-input:hover,
+.wv-rate-input:focus-visible { box-shadow: inset 0 0 0 1px rgba(248, 249, 250, 0.14), 0 0 30px -4px rgba(212, 175, 55, 0.8); }
+.wv-rate-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff6d5, #d4af37 55%, #8a6d1c);
+  border: 3px solid #0a0a0f;
+  box-shadow: 0 0 0 2px #d4af37, 0 0 22px 4px rgba(212, 175, 55, 0.6);
+  transition: transform 0.15s;
+}
+.wv-rate-input:active::-webkit-slider-thumb { transform: scale(1.18); }
+.wv-rate-input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff6d5, #d4af37 55%, #8a6d1c);
+  border: 3px solid #0a0a0f;
+  box-shadow: 0 0 0 2px #d4af37, 0 0 22px 4px rgba(212, 175, 55, 0.6);
+}
+.wv-rate-ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-family: "Black Ops One", Impact, sans-serif;
+  font-size: 10px;
+  color: #6b7383;
+}
+.wv-rate--unset .wv-rate-num { color: #6b7383; text-shadow: none; }
+.wv-rate--unset .wv-rate-input { background: #1b1d27; }
+.wv-rate--unset .wv-rate-input::-webkit-slider-thumb { opacity: 0.55; }
+.wv-rate--compact { gap: 6px; }
+.wv-rate--compact .wv-rate-num { font-size: 26px; }
+.wv-rate--compact .wv-rate-of { font-size: 12px; }
+.wv-rate--compact .wv-rate-step,
+.wv-rate--compact .wv-rate-clear { min-width: 34px; min-height: 34px; font-size: 15px; }
+.wv-rate--compact .wv-rate-input { height: 8px; }
+.wv-rate--compact .wv-rate-input::-webkit-slider-thumb { width: 22px; height: 22px; }
+@media (prefers-reduced-motion: reduce) {
+  .wv-rate-input, .wv-rate-input::-webkit-slider-thumb { transition: none; }
+}

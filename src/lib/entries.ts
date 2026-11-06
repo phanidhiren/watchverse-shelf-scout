@@ -180,3 +180,16 @@ export function downloadJson(filename: string, data: unknown) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Insert several entries at once (Bulk add). */
+export function useBulkInsert() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (rows: EntryInsert[]) => {
+      const { data, error } = await supabase.from("entries").insert(rows).select("id");
+      if (error) throw error;
+      return data ?? [];
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["entries"] }),
+  });
+}

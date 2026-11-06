@@ -7,9 +7,11 @@ import { cssStr } from "./dc";
 import "./add.css";
 import { searchAniList, langName, LANG_NAMES } from "@/lib/anilist";
 import { tmdbSearch, tmdbDetails } from "@/lib/media.functions";
+import { RatingSlider } from "@/components/RatingSlider";
 import {
   useEntry,
   useSaveEntry,
+  useBulkInsert,
   CATEGORIES,
   STATUSES,
   SUB_KEYS,
@@ -44,13 +46,26 @@ function useDebounced<T>(value: T, ms: number) {
 
 const emptySubs = () => Object.fromEntries(SUB_KEYS.map((k) => [k, null]));
 
+/** Season / episode only make sense for episodic titles. */
+const isEpisodic = (cat: string, format: string) => cat !== "Movie" && !/film|short/i.test(format || "");
+
+/** Default category / format for a search hit. */
+function hitDefaults(hit: any) {
+  if (hit.source === "anilist")
+    return { cat: "Anime", format: hit.format ?? "Anime series", lang: hit.originalLanguage ?? "Japanese" };
+  const tv = hit.kind === "tv";
+  return { cat: tv ? "Series" : "Movie", format: tv ? "TV series" : "Film", lang: langName(hit.originalLanguage) ?? "" };
+}
+
 export default function AddEntryScreen() {
   const navigate = useNavigate();
   const { id: editId } = useSearch({ strict: false }) as { id?: string };
   const { data: existing } = useEntry(editId);
   const save = useSaveEntry();
 
-  const [mode, setMode] = useState<"quick" | "full">("full");
+  const [mode, setMode] = useState<"quick" | "full" | "bulk">("full");
+  const bulkSave = useBulkInsert();
+  const [batch, setBatch] = useState<any[]>([]);
   const [q, setQ] = useState("");
   const dq = useDebounced(q, 350);
   const [results, setResults] = useState<any[]>([]);
@@ -68,8 +83,7 @@ export default function AddEntryScreen() {
   const [backdrop, setBackdrop] = useState<string | null>(null);
   const [source, setSource] = useState<"tmdb" | "anilist" | "manual">("manual");
   const [externalId, setExternalId] = useState<string | null>(null);
-  const [stars, setStars] = useState(0);
-  const [half, setHalf] = useState(false);
+  const [rating, setRating] = useState<number | null>(null);
   const [cat, setCat] = useState("Anime");
   const [status, setStatus] = useState("Completed");
   const [format, setFormat] = useState("Anime series");
@@ -105,11 +119,7 @@ export default function AddEntryScreen() {
     setBackdrop(e.backdrop_url);
     setSource(e.source as any);
     setExternalId(e.external_id);
-    if (e.rating != null) {
-      const r = Number(e.rating);
-      setStars(Math.floor(r));
-      setHalf(r % 1 !== 0);
-    }
+    setRating(e.rating == null ? null : Number(e.rating));
     setCat(e.category);
     setStatus(e.status);
     setFormat(e.format ?? "");
@@ -244,8 +254,93 @@ export default function AddEntryScreen() {
     setTitle(q.trim());
   }
 
-  const rating = stars === 0 ? null : Math.min(10, stars + (half && stars < 10 ? 0.5 : 0));
-  const score = rating == null ? "—" : String(rating);
+  const episodic = isEpisodic(cat, format);
+
+  // ---------- Bulk add ----------
+  function addToBatch(hit: any) {
+    if (batch.some((r) => r.externalId === hit.externalId)) {
+      setBatch(batch.filter((r) => r.externalId !== hit.externalId));
+      return;
+    }
+    const d = hitDefaults(hit);
+    const key = hit.externalId;
+    const row = {
+      key,
+      externalId: hit.externalId,
+      source: hit.source,
+      title: hit.title,
+      year: hit.year,
+      posterUrl: hit.posterUrl,
+      backdropUrl: hit.backdropUrl,
+      cat: d.cat,
+      format: d.format,
+      lang: d.lang,
+      status: "Completed",
+      rating: null,
+      genres: hit.genres ?? [],
+      runtime: hit.duration ?? null,
+      totalEps: hit.episodes ?? null,
+    };
+    setBatch((b) => [row, ...b]);
+    if (hit.source === "tmdb") {
+      tmdbDetails({ data: { externalId: hit.externalId } }).then((det) => {
+        if (!det) return;
+        setBatch((b) =>
+          b.map((r) => {
+            if (r.key !== key) return r;
+            const anime = det.genres.includes("Animation") && det.originalLanguage === "ja";
+            return {
+              ...r,
+              genres: det.genres,
+              runtime: det.runtime,
+              totalEps: det.totalEpisodes,
+              lang: langName(det.originalLanguage) ?? r.lang,
+              backdropUrl: det.backdropUrl ?? r.backdropUrl,
+              cat: anime ? "Anime" : det.genres.includes("Documentary") ? "Documentary" : r.cat,
+              format: anime ? (hit.kind === "tv" ? "Anime series" : "Anime film") : r.format,
+            };
+          }),
+        );
+      });
+    }
+  }
+  function addManualRow(e) {
+    e?.preventDefault?.();
+    setBatch((b) => [
+      { key: "manual-" + Date.now(), externalId: null, source: "manual", title: q.trim(), year: null, posterUrl: null, backdropUrl: null, cat: "Movie", format: "Film", lang: "", status: "Completed", rating: null, genres: [], runtime: null, totalEps: null, manual: true },
+      ...b,
+    ]);
+  }
+  const updRow = (key, patch) => setBatch((b) => b.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  async function saveBatch() {
+    const rows = batch.filter((r) => r.title.trim());
+    if (!rows.length) return toast.error("Add a few titles from the search first.");
+    try {
+      await bulkSave.mutateAsync(
+        rows.map((r) => ({
+          title: r.title.trim(),
+          source: r.source,
+          external_id: r.externalId,
+          poster_url: r.posterUrl,
+          backdrop_url: r.backdropUrl,
+          year: r.year,
+          category: r.cat,
+          format: r.format || null,
+          original_language: r.lang || null,
+          status: r.status,
+          rating: r.rating,
+          genres: r.genres,
+          runtime_minutes: r.runtime,
+          total_episodes: r.totalEps,
+        })),
+      );
+      toast.success(`${rows.length} title${rows.length === 1 ? "" : "s"} added to your library`);
+      setBatch([]);
+      navigate({ to: "/library" });
+    } catch (err) {
+      toast.error("Couldn't save: " + (err?.message ?? "unknown error"));
+    }
+  }
 
   async function onSave() {
     const t = title.trim();
@@ -272,8 +367,8 @@ export default function AddEntryScreen() {
         original_language: lang || null,
         watched_in: watchedIn,
         platform: platform || null,
-        season: num(season),
-        episode: num(episode),
+        season: episodic ? num(season) : null,
+        episode: episodic ? num(episode) : null,
         started_at: started || null,
         finished_at: finished || null,
         genres: genreList.filter((g) => metaGenres.includes(g)),
@@ -517,7 +612,7 @@ export default function AddEntryScreen() {
                 {editId ? "Edit entry" : "New entry"}
               </span>
               <h1 className="cz" style={{ margin: "6px 0 0", fontSize: "36px", fontWeight: "700" }}>
-                {editId ? "Update your entry" : "Log what you watched"}
+                {editId ? "Update your entry" : mode === "bulk" ? "Log a whole batch" : "Log what you watched"}
               </h1>
             </div>
             <div
@@ -535,6 +630,11 @@ export default function AddEntryScreen() {
               <button className={chip(mode === "full")} onClick={() => setMode("full")} aria-pressed={String(mode === "full")}>
                 Full entry
               </button>
+              {editId ? null : (
+                <button className={chip(mode === "bulk")} onClick={() => setMode("bulk")} aria-pressed={String(mode === "bulk")}>
+                  Bulk add{batch.length ? ` · ${batch.length}` : ""}
+                </button>
+              )}
             </div>
           </header>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "28px", alignItems: "flex-start" }}>
@@ -567,10 +667,18 @@ export default function AddEntryScreen() {
                   {tmdbNote ? (
                     <span style={{ fontSize: "12px", color: "#E9E2C6" }}>{tmdbNote}</span>
                   ) : null}
+                  {mode === "bulk" ? (
+                    <span style={{ fontSize: "12px", color: "#8FB6FF" }}>Tap results to add them to your batch →</span>
+                  ) : null}
                   {results.map((r) => {
-                    const on = sel?.externalId === r.externalId;
+                    const on = mode === "bulk" ? batch.some((b) => b.externalId === r.externalId) : sel?.externalId === r.externalId;
                     return (
-                      <button key={r.externalId} className={on ? "res on" : "res"} onClick={() => pick(r)} aria-pressed={String(on)}>
+                      <button
+                        key={r.externalId}
+                        className={on ? "res on" : "res"}
+                        onClick={() => (mode === "bulk" ? addToBatch(r) : pick(r))}
+                        aria-pressed={String(on)}
+                      >
                         <span
                           className="poster"
                           style={{
@@ -600,17 +708,18 @@ export default function AddEntryScreen() {
                   {!searching && dq.trim().length >= 2 && results.length === 0 ? (
                     <span style={{ fontSize: "13px", color: "#A8B2C1" }}>No matches found.</span>
                   ) : null}
-                  <a href="#" onClick={startManual} style={{ fontSize: "13px", color: "#8FB6FF" }}>
+                  <a href="#" onClick={mode === "bulk" ? addManualRow : startManual} style={{ fontSize: "13px", color: "#8FB6FF" }}>
                     Not found? Add manually
                   </a>
                 </>
               )}
-              {manual ? (
+              {manual && mode !== "bulk" ? (
                 <label className="fl">
                   Title
                   <input className="inp" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" />
                 </label>
               ) : null}
+              {mode === "bulk" ? null : (
               <div
                 className="poster"
                 style={{
@@ -627,7 +736,72 @@ export default function AddEntryScreen() {
                   {(title || "PICK A TITLE").toUpperCase()}
                 </b>
               </div>
+              )}
             </section>
+            {mode === "bulk" ? (
+              <section style={{ flex: "999 1 460px", minWidth: "0", display: "flex", flexDirection: "column", gap: "16px" }}>
+                <div className="glass" style={{ padding: "18px 22px", display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center", justifyContent: "space-between" }}>
+                  <div>
+                    <span className="lbl">Your batch · {batch.length}</span>
+                    <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#A8B2C1" }}>
+                      Set the rating, category, format and status for each — add details later from the title page.
+                    </p>
+                  </div>
+                  <button className={"btn btn-p" + (bulkSave.isPending ? " wv-busy" : "")} onClick={saveBatch} disabled={!batch.length || bulkSave.isPending}>
+                    {bulkSave.isPending ? "Saving…" : `Save all${batch.length ? ` (${batch.length})` : ""}`}
+                  </button>
+                </div>
+                {batch.length === 0 ? (
+                  <div className="wv-empty">
+                    <b className="cz" style={{ fontSize: "20px", color: "#F8F9FA" }}>Build your batch</b>
+                    <span>Search on the left and tap results to add them here. Perfect for logging everything you've watched in one go.</span>
+                  </div>
+                ) : null}
+                {batch.map((r) => (
+                  <div key={r.key} className="glass st" style={{ padding: "14px", display: "flex", gap: "14px", alignItems: "flex-start" }}>
+                    <span className="poster" style={{ width: "64px", flex: "none", background: `linear-gradient(165deg, ${accentFor(r.title || "x")}, #0A0A0F 80%)` }}>
+                      {r.posterUrl ? <img className="wv-img" src={r.posterUrl} alt="" loading="lazy" /> : null}
+                    </span>
+                    <div style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "10px" }}>
+                      <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                        {r.manual ? (
+                          <input className="inp" style={{ minHeight: "40px" }} placeholder="Title" value={r.title} onChange={(e) => updRow(r.key, { title: e.target.value })} />
+                        ) : (
+                          <b style={{ fontSize: "16px", flex: "1", minWidth: "0" }}>
+                            {r.title}
+                            <span style={{ fontWeight: "400", fontSize: "12px", color: "#A8B2C1" }}>
+                              {r.year ? ` · ${r.year}` : ""}
+                              {r.totalEps ? ` · ${r.totalEps} eps` : ""}
+                            </span>
+                          </b>
+                        )}
+                        <button className="chip" aria-label={`Remove ${r.title}`} onClick={() => setBatch(batch.filter((x) => x.key !== r.key))}>
+                          ✕
+                        </button>
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
+                        <select className="inp" style={{ minHeight: "40px" }} aria-label="Category" value={r.cat} onChange={(e) => updRow(r.key, { cat: e.target.value })}>
+                          {CATEGORIES.map((c) => (
+                            <option key={c}>{c}</option>
+                          ))}
+                        </select>
+                        <select className="inp" style={{ minHeight: "40px" }} aria-label="Format" value={r.format} onChange={(e) => updRow(r.key, { format: e.target.value })}>
+                          {[...new Set([...(r.format ? [r.format] : []), ...FORMATS])].map((o) => (
+                            <option key={o}>{o}</option>
+                          ))}
+                        </select>
+                        <select className="inp" style={{ minHeight: "40px" }} aria-label="Status" value={r.status} onChange={(e) => updRow(r.key, { status: e.target.value })}>
+                          {STATUSES.map((c) => (
+                            <option key={c}>{c}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <RatingSlider compact value={r.rating} onChange={(v) => updRow(r.key, { rating: v })} label={`Rating for ${r.title}`} />
+                    </div>
+                  </div>
+                ))}
+              </section>
+            ) : (
             <section
               style={{
                 flex: "999 1 460px",
@@ -639,42 +813,7 @@ export default function AddEntryScreen() {
             >
               <div className="glass" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
                 <span className="lbl">Your rating</span>
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px" }}>
-                  {Array.from({ length: 10 }, (_, k) => {
-                    const n = k + 1;
-                    const on = n <= stars;
-                    return (
-                      <button
-                        key={n}
-                        className="star"
-                        onClick={() => setStars(stars === n && !half ? 0 : n)}
-                        aria-label={"Rate " + n + " out of 10"}
-                      >
-                        <svg width="32" height="32" viewBox="0 0 24 24" className={on ? "lit" : ""} aria-hidden="true">
-                          <path
-                            d="M12 2l2.9 6.9 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21.2l1.6-7L2 9.5l7.1-.6z"
-                            fill={on ? "#D4AF37" : "#2A2D3A"}
-                          ></path>
-                        </svg>
-                      </button>
-                    );
-                  })}
-                  <button
-                    className={chip(half)}
-                    onClick={() => setHalf(!half)}
-                    aria-pressed={String(half)}
-                    style={{ marginLeft: "10px" }}
-                    disabled={stars >= 10}
-                  >
-                    + ½
-                  </button>
-                  <span className="bo" style={{ fontSize: "34px", color: "#D4AF37", marginLeft: "16px" }}>
-                    {score}
-                  </span>
-                  <span className="bo" style={{ fontSize: "16px", color: "#A8B2C1" }}>
-                    /10
-                  </span>
-                </div>
+                <RatingSlider value={rating} onChange={setRating} />
               </div>
               <div
                 className="glass"
@@ -749,14 +888,18 @@ export default function AddEntryScreen() {
                         ))}
                       </select>
                     </label>
-                    <label className="fl">
-                      Season
-                      <input className="inp" type="number" min="0" value={season} onChange={(e) => setSeason(e.target.value)} />
-                    </label>
-                    <label className="fl">
-                      Episode{totalEps ? ` (of ${totalEps})` : ""}
-                      <input className="inp" type="number" min="0" value={episode} onChange={(e) => setEpisode(e.target.value)} />
-                    </label>
+                    {episodic ? (
+                      <>
+                        <label className="fl">
+                          Season
+                          <input className="inp" type="number" min="0" value={season} onChange={(e) => setSeason(e.target.value)} />
+                        </label>
+                        <label className="fl">
+                          Episode{totalEps ? ` (of ${totalEps})` : ""}
+                          <input className="inp" type="number" min="0" value={episode} onChange={(e) => setEpisode(e.target.value)} />
+                        </label>
+                      </>
+                    ) : null}
                     <label className="fl">
                       Started
                       <input className="inp" type="date" value={started} onChange={(e) => setStarted(e.target.value)} />
@@ -824,7 +967,7 @@ export default function AddEntryScreen() {
                             <span style={{ display: "flex", justifyContent: "space-between" }}>
                               {subLabel(k, cat)}
                               <span className="bo" style={{ color: v == null ? "#A8B2C1" : "#D4AF37" }}>
-                                {v == null ? "—" : v}
+                                {v == null ? "—" : Number(v).toFixed(1)}
                               </span>
                             </span>
                             <input
@@ -832,7 +975,7 @@ export default function AddEntryScreen() {
                               type="range"
                               min="0"
                               max="10"
-                              step="0.5"
+                              step="0.1"
                               value={v ?? 5}
                               style={{ opacity: v == null ? 0.45 : 1 }}
                               onChange={(e) => setSubs({ ...subs, [k]: Number(e.target.value) })}
@@ -905,6 +1048,7 @@ export default function AddEntryScreen() {
                 </button>
               </div>
             </section>
+            )}
           </div>
         </main>{" "}
       </div>
