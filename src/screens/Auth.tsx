@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable";
 import { useSession, PENDING_INVITE_KEY } from "@/lib/session";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./auth.css";
@@ -114,11 +115,18 @@ export default function AuthScreen() {
     try {
       if (code) localStorage.setItem(PENDING_INVITE_KEY, code);
     } catch {}
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/dashboard` },
+    // /auth is public, so the broker can land there; the effect above then
+    // sees the fresh session and takes the user on to /dashboard.
+    const result = await lovable.auth.signInWithOAuth("google", {
+      redirect_uri: `${window.location.origin}/auth`,
     });
-    if (error) toast.info("Google sign-in isn't set up yet — use email for now.");
+    if (result.error) {
+      toast.info("Google sign-in isn't set up yet — use email for now.");
+      return;
+    }
+    if (result.redirected) return; // full-page flow: the browser is already heading back
+    toast.success("Welcome!");
+    navigate({ to: "/dashboard" });
   }
 
   async function forgot(e: { preventDefault: () => void }) {
