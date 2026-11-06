@@ -74,6 +74,7 @@ export default function LandingScreen() {
               style={{ fontSize: "22px", fontWeight: "900", letterSpacing: ".08em" }}
             >
               WATCHVERSE
+              <small className="wv-by wv-by-keep">by <b>AshBorn</b></small>
             </span>{" "}
             <nav
               aria-label="Primary"
@@ -476,7 +477,6 @@ export default function LandingScreen() {
             {" "}
             <span className="cz" style={{ fontSize: "16px", fontWeight: "700" }}>
               WATCHVERSE
-              <small className="wv-by wv-by-keep">by <b>AshBorn</b></small>
             </span>{" "}
             <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
               Title data and images from TMDB and AniList.
