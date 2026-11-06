@@ -326,3 +326,76 @@ html:not([data-role="owner"]) a[href="/admin"] {
 @keyframes wvByShine{0%,100%{background-position:0% 0}50%{background-position:100% 0}}
 @media (prefers-reduced-motion:reduce){.wv-by b{animation:none}}
 .wv-by-keep b{text-transform:none;letter-spacing:.08em;font-size:12px}
+
+/* ================= Phone layout (≤760px) ================= */
+.wv-mtop,.wv-mbar,.wv-sheet-bg,.wv-ftoggle{display:none}
+/* App screens: drop the artboard heights (desktop too) so short pages don't scroll into empty space */
+div[class^="s-"]:has(> aside.side),.s-admin{min-height:100vh!important}
+@media (max-width:760px){
+  div[class^="s-"]:has(> aside.side) > aside.side{display:none!important}
+  div[class^="s-"]:has(> aside.side) > main{padding:16px 14px 112px!important;flex-basis:100%!important;gap:20px!important}
+  div[class^="s-"]:has(> aside.side){padding-top:58px}
+  /* big headings scale down */
+  div[class^="s-"] h1{font-size:clamp(26px,8vw,36px)!important;line-height:1.12!important;overflow-wrap:anywhere}
+  div[class^="s-"] h2.cz{font-size:clamp(20px,6vw,28px)!important}
+  /* wide grid cards collapse to one column */
+  [style*="minmax(380px"],[style*="minmax(340px"],[style*="minmax(300px"],[style*="minmax(260px"],[style*="minmax(240px"]{grid-template-columns:minmax(0,1fr)!important}
+  [style*="minmax(150px"],[style*="minmax(160px"],[style*="minmax(140px"]{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))!important;gap:12px!important}
+  /* comfy touch targets */
+  div[class^="s-"] input,div[class^="s-"] select,div[class^="s-"] textarea{font-size:16px!important}
+  div[class^="s-"] button,div[class^="s-"] .btn{min-height:44px}
+  /* sections with big inner padding */
+  div[class^="s-"] main section[style*="padding: 32px"],div[class^="s-"] main div[style*="padding: 32px"]{padding:18px!important}
+  .wv-savebar{bottom:76px}
+  .wv-checkin{padding:16px!important}
+  [data-sonner-toaster][data-y-position="top"]{top:64px!important}
+
+  .wv-figrow{gap:8px!important;flex-basis:100%!important;min-height:0!important}
+  .wv-figrow > .fig{width:28%!important;height:auto!important;aspect-ratio:170/250;flex:none}
+  .wv-figrow > .fig.float{width:36%!important;aspect-ratio:210/310}
+  .wv-figrow .fig .in{padding:8px!important;gap:6px!important}
+  .wv-figrow .fig .bo{font-size:10px!important}
+  .wv-addposter{max-width:130px!important}
+  div[class^="s-"] .poster .badge{font-size:8px!important;padding:3px 4px!important;letter-spacing:.05em!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62%}
+  div[class^="s-"] main b,div[class^="s-"] main h3{overflow-wrap:anywhere}
+  .wv-ftoggle{display:inline-flex!important}
+  .wv-filters{display:none!important}
+  .wv-filters.open{display:flex!important;max-width:none!important;flex-basis:100%!important}
+  .s-admin{padding-top:58px}
+  .s-admin > div[style*="1360px"]{padding:16px 14px 112px!important}
+  .s-landing nav[aria-label="Primary"] a[href^="#"]{display:none!important}
+  [style*="minmax(180px"],[style*="minmax(200px"]{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+
+  .wv-mtop{display:flex;position:fixed;top:0;left:0;right:0;z-index:60;height:58px;align-items:center;justify-content:space-between;
+    padding:0 16px;background:rgba(10,10,15,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border-bottom:1px solid rgba(248,249,250,.06)}
+  .wv-mlogo{font:900 17px 'Cinzel Decorative',Georgia,serif;letter-spacing:.08em;color:#F8F9FA!important;text-decoration:none;line-height:1}
+  .wv-mlogo .wv-by{margin-top:3px;font-size:9px}
+
+  .wv-mbar{display:grid;grid-template-columns:repeat(5,1fr);align-items:end;position:fixed;left:0;right:0;bottom:0;z-index:60;
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:rgba(18,19,26,.92);backdrop-filter:blur(16px);
+    -webkit-backdrop-filter:blur(16px);border-top:1px solid rgba(248,249,250,.07);
+    box-shadow:0 -12px 30px -18px rgba(230,57,70,.55),0 -12px 30px -18px rgba(58,134,255,.55)}
+  .wv-tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:54px;
+    border:0;background:none;color:#8A93A3!important;text-decoration:none;font:600 10.5px Inter,sans-serif;letter-spacing:.02em;cursor:pointer;
+    -webkit-tap-highlight-color:transparent}
+  .wv-tab.on{color:#F8F9FA!important}
+  .wv-tab.on svg{filter:drop-shadow(0 0 8px rgba(230,57,70,.7))}
+  .wv-tab.on::before{content:"";position:absolute;top:-6px;left:28%;right:28%;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,#E63946,#3A86FF)}
+  .wv-tab-add b{display:flex;align-items:center;justify-content:center;width:50px;height:50px;margin-top:-22px;border-radius:16px;color:#fff;
+    background:linear-gradient(135deg,#C1121F,#1D4ED8);box-shadow:0 10px 24px -8px rgba(230,57,70,.9),0 0 0 4px #12131A}
+  .wv-tab-add.on::before{display:none}
+  .wv-dot{position:absolute;top:4px;right:calc(50% - 20px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#C1121F;color:#fff;
+    font:700 10px/17px Inter,sans-serif;font-style:normal;text-align:center}
+  .wv-sheet-bg{display:block;position:fixed;inset:0;z-index:59;background:rgba(5,5,8,.6);animation:wvFade .2s ease}
+  .wv-sheet{position:absolute;left:10px;right:10px;bottom:calc(78px + env(safe-area-inset-bottom));padding:8px;border-radius:20px;
+    background:#16171F;border:1px solid rgba(248,249,250,.08);box-shadow:-10px 0 28px -16px rgba(230,57,70,.75),10px 0 28px -16px rgba(58,134,255,.75);
+    animation:wvUp .25s cubic-bezier(.2,.8,.2,1)}
+  .wv-sheet-grip{width:36px;height:4px;border-radius:2px;background:rgba(248,249,250,.18);margin:4px auto 8px}
+  .wv-sheet-item{position:relative;display:flex;align-items:center;gap:14px;min-height:52px;padding:0 14px;border-radius:12px;color:#C9D0DB!important;
+    text-decoration:none;font:500 15px Inter,sans-serif}
+  .wv-sheet-item.on{color:#F8F9FA!important;background:linear-gradient(90deg,rgba(193,18,31,.3),rgba(29,78,216,.15))}
+  .wv-sheet-item .wv-dot{position:static;margin-left:auto}
+}
+@keyframes wvFade{from{opacity:0}to{opacity:1}}
+@keyframes wvUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}

@@ -54,6 +54,7 @@ const SORTS = ["Rating · high to low", "Date added", "Date watched", "Title A�
 export default function LibraryScreen() {
   const { data: entries = [], isLoading } = useEntries();
   const [q, setQ] = useState("");
+  const [fOpen, setFOpen] = useState(false);
   const [cats, setCats] = useState<string[]>([]);
   const [stats, setStats] = useState<string[]>([]);
   const [lang, setLang] = useState("Any");
@@ -421,8 +422,16 @@ export default function LibraryScreen() {
           </div>{" "}
           <div style={{ display: "flex", flexWrap: "wrap", gap: "28px", alignItems: "flex-start" }}>
             {" "}
+            <button
+              type="button"
+              className="chip wv-ftoggle"
+              aria-expanded={fOpen}
+              onClick={() => setFOpen((o) => !o)}
+            >
+              {fOpen ? "Hide filters" : `Filters${active.length ? ` · ${active.length}` : ""}`}
+            </button>
             <aside
-              className="glass"
+              className={"glass wv-filters" + (fOpen ? " open" : "")}
               aria-label="Filters"
               style={{
                 flex: "1 1 220px",

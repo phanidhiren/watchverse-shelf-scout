@@ -374,6 +374,7 @@ export default function DashboardScreen() {
               </div>{" "}
             </div>{" "}
             <div
+              className="wv-figrow"
               style={{
                 flex: "1 1 520px",
                 display: "flex",

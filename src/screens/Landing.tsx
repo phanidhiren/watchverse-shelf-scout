@@ -154,6 +154,7 @@ export default function LandingScreen() {
             </div>{" "}
             <div
               id="hall"
+              className="wv-figrow"
               style={{
                 flex: "1 1 520px",
                 display: "flex",

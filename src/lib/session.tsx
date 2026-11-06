@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { MobileNav } from "@/components/MobileNav";
 
 /** Current Supabase session, kept in sync with sign-in / sign-out events. */
 export function useSession() {
@@ -217,5 +218,10 @@ export function AuthGate({ children, ownerOnly = false }: { children: ReactNode;
   if (me && me.role === "member" && !me.consentAt) return <ConsentScreen userId={me.id} />;
   if (ownerOnly && me && me.role !== "owner") return <Navigate to="/dashboard" />;
   if (ownerOnly && !me) return <GateSplash />;
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <MobileNav isOwner={me?.role === "owner"} />
+    </>
+  );
 }

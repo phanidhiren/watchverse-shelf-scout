@@ -912,7 +912,7 @@ export default function AddEntryScreen() {
               ) : null}
               {mode === "bulk" ? null : (
               <div
-                className="poster"
+                className="poster wv-addposter"
                 style={{
                   width: "100%",
                   maxWidth: "220px",
