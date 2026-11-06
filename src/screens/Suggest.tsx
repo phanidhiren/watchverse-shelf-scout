@@ -2,6 +2,7 @@
 /* Generated from the WATCHVERSE design file. */
 import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
+import { FriendRequestBadge } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./suggest.css";
 
@@ -256,12 +257,7 @@ export default function SuggestScreen() {
               <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 20c0-2.5 1.5-4.5 4-4.5"></path>
             </svg>
             Friends
-            <span
-              className="badge"
-              style={{ marginLeft: "auto", background: "#C1121F", color: "#F8F9FA" }}
-            >
-              2
-            </span>
+            <FriendRequestBadge />
           </Link>{" "}
           <Link to="/settings">
             <svg

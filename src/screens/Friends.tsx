@@ -1,144 +1,76 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { useEntries, fmtRating, accentFor, metaLine } from "@/lib/entries";
+import { FriendRequestBadge, useFriends, useFriendEntries, useFriendActions, tasteMatch, watchTogether, topGenres } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./friends.css";
 
 class Logic extends DCLogic {
   constructor(p) {
     super(p);
-    this.state = { sel: 0, reqs: [0, 1], accepted: [] };
+    this.state = { sel: 0 };
   }
   renderVals() {
     const m = this.props.motion ?? true;
     const s = this.state;
-    const ppl = [
-      {
-        n: "Arjun K.",
-        i: "A",
-        bg: "linear-gradient(135deg,#C1121F,#1D4ED8)",
-        count: 38,
-        match: 87,
-        shared: 14,
-        genres: ["Action", "Anime", "Thriller"],
-        both: [
-          ["Attack on Titan", 10, 9.5],
-          ["Death Note", 9.5, 10],
-          ["Solo Leveling", 10, 9],
-          ["Inception", 8.5, 9],
-        ],
-        together: [
-          ["Monster", "Anime · 74 eps", "#2a1a1a"],
-          ["Dune: Part Two", "Movie · 2024", "#5a4a1a"],
-          ["Frieren", "Anime · 28 eps", "#1a3a4a"],
-        ],
-        top5: [
-          ["Fullmetal Alchemist: Brotherhood", 10, "#5a2a12"],
-          ["Attack on Titan", 9.5, "#5a3a1a"],
-          ["Interstellar", 9.5, "#1a2a4a"],
-          ["Death Note", 10, "#3a0d12"],
-          ["Breaking Bad", 9.5, "#2a4a1a"],
-        ],
-      },
-      {
-        n: "Meera S.",
-        i: "M",
-        bg: "linear-gradient(135deg,#E63946,#D4AF37)",
-        count: 52,
-        match: 71,
-        shared: 9,
-        genres: ["Drama", "Romance", "K-drama"],
-        both: [
-          ["RRR", 9, 9.5],
-          ["Parasite", 9, 10],
-          ["Spy x Family", 8, 9],
-        ],
-        together: [
-          ["Your Name", "Anime film · 2016", "#1a3a6a"],
-          ["Queen’s Gambit", "Mini-series", "#3a2a1a"],
-        ],
-        top5: [
-          ["Parasite", 10, "#1f4a3a"],
-          ["Crash Landing on You", 9.5, "#4a1a3a"],
-          ["RRR", 9.5, "#8a5a14"],
-          ["Your Lie in April", 9, "#3a1a4a"],
-          ["Spirited Away", 9.5, "#1a4a3a"],
-        ],
-      },
-      {
-        n: "Rohan V.",
-        i: "R",
-        bg: "linear-gradient(135deg,#1D4ED8,#3A86FF)",
-        count: 21,
-        match: 64,
-        shared: 6,
-        genres: ["Comedy", "Sitcom", "Sports"],
-        both: [
-          ["Haikyu!!", 8.5, 10],
-          ["Mob Psycho 100", 8.5, 8],
-        ],
-        together: [["Blue Lock", "Anime · 2022", "#1a2a5a"]],
-        top5: [
-          ["Brooklyn Nine-Nine", 9.5, "#3a3a1a"],
-          ["Haikyu!!", 10, "#6a4a12"],
-          ["The Office", 9, "#2a2a3a"],
-          ["Kuroko’s Basketball", 8.5, "#1a2a5a"],
-          ["3 Idiots", 9.5, "#4a2a12"],
-        ],
-      },
-    ];
-    const reqPeople = [
-      { n: "Kavya R.", i: "K", bg: "linear-gradient(135deg,#C1121F,#E63946)", m: 33 },
-      { n: "Sai T.", i: "S", bg: "linear-gradient(135deg,#1D4ED8,#D4AF37)", m: 12 },
-    ];
-    const extra = s.accepted.map((k) => ({
-      n: reqPeople[k].n,
-      i: reqPeople[k].i,
-      bg: reqPeople[k].bg,
-      count: reqPeople[k].m,
-      match: 58,
-      shared: 3,
-      genres: ["New friend"],
-      both: [],
-      together: [],
-      top5: [],
-    }));
-    const all = ppl.concat(extra);
-    const mc = (x) => (x >= 80 ? "#E63946" : x >= 65 ? "#8FB6FF" : "#A8B2C1");
+    const all = (this.props.friends as any[]) ?? [];
+    const mc = (x) => (x == null ? "#A8B2C1" : x >= 80 ? "#E63946" : x >= 65 ? "#8FB6FF" : "#A8B2C1");
+    const selIdx = Math.max(0, Math.min(s.sel, all.length - 1));
     const friends = all.map((f, k) => ({
       n: f.n,
       i: f.i,
       bg: f.bg,
-      match: f.match,
+      match: f.match ?? "—",
       mc: mc(f.match),
-      top: f.genres.slice(0, 2).join(" · "),
-      cls: k === s.sel ? "fr on" : "fr",
-      p: String(k === s.sel),
+      top: f.private ? "Private library" : f.genres.slice(0, 2).join(" · ") || "No shared titles yet",
+      cls: k === selIdx ? "fr on" : "fr",
+      p: String(k === selIdx),
       pick: () => this.setState({ sel: k }),
     }));
-    const f = all[Math.min(s.sel, all.length - 1)];
+    const f = all[selIdx] ?? {
+      n: "Add your first friend",
+      i: "+",
+      bg: "linear-gradient(135deg,#C1121F,#1D4ED8)",
+      count: 0,
+      match: null,
+      shared: 0,
+      genres: [],
+      both: [],
+      together: [],
+      top5: [],
+      private: false,
+      empty: true,
+    };
     const sel = {
       n: f.n,
-      short: f.n.split(" ")[0],
+      short: f.empty ? "Friend" : f.n.split(" ")[0],
       i: f.i,
       bg: f.bg,
       count: f.count,
-      match: f.match,
+      visLine: f.empty
+        ? "Search a username above and send a request"
+        : f.private
+          ? "Their library is private — they can switch to Friends only in Settings"
+          : "Library shared with you",
+      match: f.match ?? "—",
       shared: f.shared,
       genres: f.genres,
-      both: f.both.map((b) => ({ t: b[0], you: b[1], them: b[2] })),
-      together: f.together.map((t) => ({ t: t[0], m: t[1], c: t[2] })),
-      top5: f.top5.map((t) => ({ t: t[0], r: t[1], c: t[2] })),
+      both: f.both,
+      together: f.together,
+      top5: f.top5,
+      canRemove: !f.empty,
+      remove: () => (this.props.remove as any)?.(f.id, f.n),
     };
-    const reqs = s.reqs.map((k) => ({
-      n: reqPeople[k].n,
-      i: reqPeople[k].i,
-      bg: reqPeople[k].bg,
-      m: reqPeople[k].m,
-      ok: () =>
-        this.setState({ reqs: s.reqs.filter((x) => x !== k), accepted: s.accepted.concat([k]) }),
-      no: () => this.setState({ reqs: s.reqs.filter((x) => x !== k) }),
+    const reqs = ((this.props.reqs as any[]) ?? []).map((q) => ({
+      n: q.n,
+      i: q.i,
+      bg: q.bg,
+      m: q.sub,
+      ok: () => (this.props.accept as any)?.(q.id, q.n),
+      no: () => (this.props.decline as any)?.(q.id),
     }));
     return {
       root: m ? "wv" : "wv rm",
@@ -152,8 +84,70 @@ class Logic extends DCLogic {
   }
 }
 
+const AV = [
+  "linear-gradient(135deg,#C1121F,#1D4ED8)",
+  "linear-gradient(135deg,#E63946,#D4AF37)",
+  "linear-gradient(135deg,#1D4ED8,#3A86FF)",
+  "linear-gradient(135deg,#C1121F,#E63946)",
+  "linear-gradient(135deg,#1D4ED8,#D4AF37)",
+];
+
 export default function FriendsScreen() {
-  const V = useDC(Logic);
+  const { data: mine = [] } = useEntries();
+  const { data: rows = [], isLoading } = useFriends();
+  const accepted = rows.filter((r) => r.status === "accepted");
+  const { data: theirs = [] } = useFriendEntries(accepted);
+  const { send, accept, remove } = useFriendActions();
+  const [q, setQ] = useState("");
+
+  const friends = useMemo(
+    () =>
+      accepted.map((r, k) => {
+        const list = theirs.filter((e) => e.user_id === r.otherId);
+        const tm = tasteMatch(mine, list);
+        return {
+          id: r.id,
+          n: r.name,
+          i: (r.name[0] ?? "?").toUpperCase(),
+          bg: AV[k % AV.length],
+          count: list.length,
+          private: r.visibility !== "friends",
+          match: tm.score,
+          shared: tm.pairs.length,
+          genres: topGenres(list, 3),
+          both: tm.pairs.slice(0, 8).map((p) => ({ t: p.title, you: fmtRating(p.you), them: fmtRating(p.them) })),
+          together: watchTogether(mine, list).map((e) => ({ t: e.title, m: metaLine(e), c: accentFor(e.title), img: e.poster_url })),
+          top5: [...list]
+            .filter((e) => e.rating != null)
+            .sort((a, b) => Number(b.rating) - Number(a.rating))
+            .slice(0, 5)
+            .map((e) => ({ t: e.title, r: fmtRating(e.rating), c: accentFor(e.title), img: e.poster_url })),
+        };
+      }),
+    [accepted, theirs, mine],
+  );
+  const incoming = rows
+    .filter((r) => r.status === "pending" && r.incoming)
+    .map((r, k) => ({ id: r.id, n: r.name, i: (r.name[0] ?? "?").toUpperCase(), bg: AV[(k + 3) % AV.length], sub: r.username ? `@${r.username}` : "wants to connect" }));
+  const outgoing = rows.filter((r) => r.status === "pending" && !r.incoming);
+
+  async function onSend() {
+    try {
+      const who = await send.mutateAsync(q);
+      setQ("");
+      toast.success(`Request sent to ${who}`);
+    } catch (e) {
+      toast.error(e?.message ?? "Couldn't send the request");
+    }
+  }
+  const V = useDC(Logic, {
+    friends,
+    reqs: incoming,
+    accept: (id, n) =>
+      accept.mutate(id, { onSuccess: () => toast.success(`You and ${n} are now friends`), onError: (e) => toast.error(e.message) }),
+    decline: (id) => remove.mutate(id, { onSuccess: () => toast("Request declined"), onError: (e) => toast.error(e.message) }),
+    remove: (id, n) => remove.mutate(id, { onSuccess: () => toast(`Removed ${n} from friends`), onError: (e) => toast.error(e.message) }),
+  });
   return (
     <>
       <div
@@ -304,12 +298,7 @@ export default function FriendsScreen() {
               <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 20c0-2.5 1.5-4.5 4-4.5"></path>
             </svg>
             Friends
-            <span
-              className="badge"
-              style={{ marginLeft: "auto", background: "#C1121F", color: "#F8F9FA" }}
-            >
-              2
-            </span>
+            <FriendRequestBadge />
           </Link>{" "}
           <Link to="/settings">
             <svg
@@ -377,24 +366,29 @@ export default function FriendsScreen() {
               <h1 className="cz" style={{ margin: "6px 0 0", fontSize: "36px", fontWeight: "700" }}>
                 Friends
               </h1>
-              <span className="wv-soon" style={{ marginTop: "10px" }}>
-                ✦ Preview · coming in the next update — sample data for now
-              </span>
+
             </div>{" "}
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
-              <span
-                className="badge"
-                style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}
-              >
-                Sample people
-              </span>
+              {outgoing.length ? (
+                <span className="badge" style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}>
+                  {outgoing.length} request{outgoing.length === 1 ? "" : "s"} pending
+                </span>
+              ) : null}
               <label style={{ width: "280px", maxWidth: "100%" }}>
                 <span className="lbl" style={{ position: "absolute", left: "-9999px" }}>
                   Find a member
                 </span>
-                <input className="inp" placeholder="Find a member by username" />
+                <input
+                  className="inp"
+                  placeholder="Friend's username or email"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && onSend()}
+                />
               </label>
-              <button className="btn btn-p">Send request</button>
+              <button className={"btn btn-p" + (send.isPending ? " wv-busy" : "")} onClick={onSend}>
+                {send.isPending ? "Sending…" : "Send request"}
+              </button>
             </div>{" "}
           </header>{" "}
           <div style={{ display: "flex", flexWrap: "wrap", gap: "24px", alignItems: "flex-start" }}>
@@ -530,8 +524,17 @@ export default function FriendsScreen() {
                     {V.sel.n}
                   </h2>{" "}
                   <span style={{ fontSize: "14px", color: "#A8B2C1" }}>
-                    {V.sel.count} titles · Profile visible to friends
-                  </span>{" "}
+                    {V.sel.count} shared title{V.sel.count === 1 ? "" : "s"} · {V.sel.visLine}
+                  </span>
+                  {V.sel.canRemove ? (
+                    <button
+                      className="mini"
+                      onClick={V.sel.remove}
+                      style={{ alignSelf: "flex-start", marginTop: "4px", font: "600 12px Inter, sans-serif", minHeight: "32px", padding: "0 10px", borderRadius: "8px", border: "1px solid rgba(248,249,250,.16)", background: "transparent", color: "#A8B2C1", cursor: "pointer" }}
+                    >
+                      Remove friend
+                    </button>
+                  ) : null}{" "}
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "6px" }}>
                     {(V.sel.genres || []).map((g, __i7) => (
                       <Fragment key={__i7}>
@@ -565,7 +568,8 @@ export default function FriendsScreen() {
                       color: "transparent",
                     }}
                   >
-                    {V.sel.match}%
+                    {V.sel.match}
+                    {V.sel.match === "—" ? "" : "%"}
                   </span>{" "}
                   <span style={{ fontSize: "12px", color: "#A8B2C1" }}>
                     from {V.sel.shared} titles you both rated
@@ -673,7 +677,9 @@ export default function FriendsScreen() {
                             flex: "none",
                             background: `linear-gradient(165deg, ${t.c}, #0A0A0F 80%)`,
                           }}
-                        ></span>
+                        >
+                          {t.img ? <img className="wv-img" src={t.img} alt="" loading="lazy" /> : null}
+                        </span>
                         <span
                           style={{
                             flex: "1",
@@ -721,6 +727,7 @@ export default function FriendsScreen() {
                           className="poster hv"
                           style={{ background: `linear-gradient(165deg, ${t.c}, #0A0A0F 80%)` }}
                         >
+                          {t.img ? <img className="wv-img" src={t.img} alt="" loading="lazy" /> : null}
                           <span className="ph">POSTER</span>
                           <span
                             className="badge"

@@ -10,6 +10,7 @@ export type AniHit = {
   posterUrl: string | null;
   backdropUrl: string | null;
   episodes: number | null;
+  duration: number | null;
   genres: string[];
   originalLanguage: string | null;
   characters: { name: string; image_url: string | null; source_id: string }[];
@@ -25,6 +26,7 @@ query ($search: String) {
       startDate { year }
       format
       episodes
+      duration
       genres
       countryOfOrigin
       coverImage { large }
@@ -66,6 +68,7 @@ export async function searchAniList(q: string, signal?: AbortSignal): Promise<An
     posterUrl: m.coverImage?.large ?? null,
     backdropUrl: m.bannerImage ?? null,
     episodes: m.episodes ?? null,
+    duration: m.duration ?? null,
     genres: m.genres ?? [],
     originalLanguage: COUNTRY_LANG[m.countryOfOrigin] ?? null,
     characters: (m.characters?.nodes ?? []).map((c: any) => ({

@@ -1,29 +1,27 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useEntries } from "@/lib/entries";
+import { computeStats, MONTHS } from "@/lib/stats";
+import { FriendRequestBadge } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./stats.css";
 
 class Logic extends DCLogic {
-  constructor(p) {
-    super(p);
-    this.state = { range: 1 };
-  }
   renderVals() {
     const m = this.props.motion ?? true;
-    const r = this.state.range;
-    const f = [0.35, 1, 1.6][r];
+    const S = this.props.S as any;
+    const r = this.props.range as number;
     const kpis = [
-      ["Titles logged", Math.round(47 * f), "#F8F9FA", "+6 this month"],
-      ["Hours watched", Math.round(612 * f), "#F8F9FA", "≈ 25 days of screen time"],
-      ["Average rating", "8.7", "#D4AF37", "You rate generously"],
-      ["Day streak", 12, "#E63946", "Best: 19 days"],
-      ["Episodes", Math.round(1384 * f), "#8FB6FF", "Anime is 81% of them"],
+      ["Titles logged", S.total, "#F8F9FA", S.thisMonth ? `+${S.thisMonth} this month` : "Nothing new this month"],
+      ["Hours watched", S.hours, "#F8F9FA", S.days >= 1 ? `≈ ${S.days} days of screen time` : "Runtime × episodes watched"],
+      ["Average rating", S.avg, "#D4AF37", S.avg === "—" ? "Rate a title to see this" : Number(S.avg) >= 8 ? "You rate generously" : "A tough critic"],
+      ["Day streak", S.current, "#E63946", `Best: ${S.best} day${S.best === 1 ? "" : "s"}`],
+      ["Episodes", S.episodes, "#8FB6FF", S.episodes ? `Anime is ${S.animeShare}% of them` : "Series & anime episodes"],
     ].map((k, i) => ({ l: k[0], v: k[1], c: k[2], s: k[3], d: (i * 0.06).toFixed(2) + "s" }));
-    const dn = [0, 0, 1, 0, 1, 3, 6, 11, 13, 12];
-    const mx = Math.max(...dn);
-    const dist = dn.map((n, i) => ({
+    const mx = Math.max(1, ...S.dist);
+    const dist = S.dist.map((n, i) => ({
       n,
       l: String(i + 1),
       h: Math.max(3, Math.round((n / mx) * 82)),
@@ -32,64 +30,58 @@ class Logic extends DCLogic {
           ? "linear-gradient(180deg, #D4AF37, #8a6d1c)"
           : "linear-gradient(180deg, #3A86FF, #1D4ED8)",
     }));
-    const mh = [22, 30, 41, 28, 35, 52, 47, 60, 55, 78, 40, 18];
-    const months = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
-    ].map((l, i) => ({ l, h: Math.round((mh[i] / 78) * 88) }));
+    const mhMax = Math.max(1, ...S.monthHours);
+    const months = MONTHS.map((l, i) => ({ l, h: Math.max(2, Math.round((S.monthHours[i] / mhMax) * 88)) }));
     const bars = (rows) => {
-      const t = rows[0][1];
+      const t = rows[0]?.[1] || 1;
       return rows.map((x) => ({ l: x[0], n: x[1], w: Math.round((x[1] / t) * 100) }));
     };
-    const genres = bars([
-      ["Psychological", 18],
-      ["Action", 16],
-      ["Thriller", 13],
-      ["Mystery", 11],
-      ["Drama", 9],
-      ["Comedy", 6],
-    ]);
-    const langs = bars([
-      ["Japanese", 26],
-      ["English", 14],
-      ["Telugu", 4],
-      ["Korean", 2],
-      ["Hindi", 1],
-    ]);
-    const shades = [
-      "#1B1D27",
-      "rgba(29,78,216,.45)",
-      "rgba(58,134,255,.75)",
-      "rgba(230,57,70,.8)",
-      "#C1121F",
-    ];
-    const seed = [
-      0, 1, 2, 0, 3, 4, 2, 1, 0, 2, 3, 1, 0, 4, 3, 2, 2, 1, 0, 1, 3, 4, 4, 2, 1, 3, 2, 4, 3, 4, 4,
-      3, 4, 4, 4,
-    ];
-    const heat = seed.map((v) => shades[v]);
+    const genres = bars(S.genres);
+    const langs = bars(S.langs);
     const ranges = ["This month", "This year", "All time"].map((l, k) => ({
       l,
       cls: r === k ? "seg on" : "seg",
       p: String(r === k),
-      pick: () => this.setState({ range: k }),
+      pick: () => (this.props.setRange as any)(k),
     }));
-    return { root: m ? "wv" : "wv rm", kpis, dist, months, genres, langs, heat, ranges };
+    return { root: m ? "wv" : "wv rm", kpis, dist, months, genres, langs, heat: this.props.heat, ranges };
   }
 }
 
+const CAT_COLOURS = ["#C1121F", "#3A86FF", "#F8F9FA", "#D4AF37", "#8a5cf6"];
+const SHADES = ["#1B1D27", "rgba(29,78,216,.45)", "rgba(58,134,255,.75)", "rgba(230,57,70,.8)", "#C1121F"];
+
 export default function StatsScreen() {
-  const V = useDC(Logic);
+  const { data: entries = [], isLoading } = useEntries();
+  const [range, setRange] = useState(1);
+  const S = useMemo(() => computeStats(entries, (["month", "year", "all"] as const)[range]), [entries, range]);
+  // Donut segments (circumference of r=15.9 is ~100).
+  const donut = useMemo(() => {
+    let acc = 0;
+    return S.byCat.map(([cat, n], i) => {
+      const pct = S.total ? (n / S.total) * 100 : 0;
+      const seg = { cat, n, pct, colour: CAT_COLOURS[i % CAT_COLOURS.length], offset: (25 - acc + 100) % 100 };
+      acc += pct;
+      return seg;
+    });
+  }, [S]);
+  // Activity grid for the last 35 days.
+  const heat = useMemo(() => {
+    const perDay = new Map();
+    for (const e of entries)
+      for (const iso of [e.created_at, e.updated_at]) {
+        const d = new Date(iso).toDateString();
+        perDay.set(d, (perDay.get(d) ?? 0) + 1);
+      }
+    return Array.from({ length: 35 }, (_, k) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (34 - k));
+      const n = perDay.get(d.toDateString()) ?? 0;
+      return SHADES[Math.min(4, n)];
+    });
+  }, [entries]);
+  const peak = S.monthHours.reduce((b, h, i) => (h > S.monthHours[b] ? i : b), 0);
+  const V = useDC(Logic, { S, range, setRange, heat });
   return (
     <>
       <div
@@ -240,12 +232,7 @@ export default function StatsScreen() {
               <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 20c0-2.5 1.5-4.5 4-4.5"></path>
             </svg>
             Friends
-            <span
-              className="badge"
-              style={{ marginLeft: "auto", background: "#C1121F", color: "#F8F9FA" }}
-            >
-              2
-            </span>
+            <FriendRequestBadge />
           </Link>{" "}
           <Link to="/settings">
             <svg
@@ -313,18 +300,15 @@ export default function StatsScreen() {
               <h1 className="cz" style={{ margin: "6px 0 0", fontSize: "36px", fontWeight: "700" }}>
                 Stats
               </h1>
-              <span className="wv-soon" style={{ marginTop: "10px" }}>
-                ✦ Preview · coming in the next update — sample data for now
-              </span>
+
             </div>{" "}
             <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
               {" "}
-              <span
-                className="badge"
-                style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}
-              >
-                Sample data
-              </span>{" "}
+              {isLoading ? (
+                <span className="badge" style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}>
+                  Loading…
+                </span>
+              ) : null}{" "}
               <div
                 style={{
                   display: "flex",
@@ -392,9 +376,8 @@ export default function StatsScreen() {
                   height="190"
                   viewBox="0 0 42 42"
                   role="img"
-                  aria-label="Category split: Anime 55%, Movies 25%, Series 15%, Documentary 5%"
+                  aria-label={"Category split: " + donut.map((d) => `${d.cat} ${Math.round(d.pct)}%`).join(", ")}
                 >
-                  {" "}
                   <circle
                     cx="21"
                     cy="21"
@@ -402,47 +385,20 @@ export default function StatsScreen() {
                     fill="none"
                     stroke="#1B1D27"
                     strokeWidth="5"
-                  ></circle>{" "}
-                  <circle
-                    cx="21"
-                    cy="21"
-                    r="15.9"
-                    fill="none"
-                    stroke="#C1121F"
-                    strokeWidth="5"
-                    strokeDasharray="55 45"
-                    strokeDashoffset="25"
-                  ></circle>{" "}
-                  <circle
-                    cx="21"
-                    cy="21"
-                    r="15.9"
-                    fill="none"
-                    stroke="#3A86FF"
-                    strokeWidth="5"
-                    strokeDasharray="25 75"
-                    strokeDashoffset="70"
-                  ></circle>{" "}
-                  <circle
-                    cx="21"
-                    cy="21"
-                    r="15.9"
-                    fill="none"
-                    stroke="#F8F9FA"
-                    strokeWidth="5"
-                    strokeDasharray="15 85"
-                    strokeDashoffset="45"
-                  ></circle>{" "}
-                  <circle
-                    cx="21"
-                    cy="21"
-                    r="15.9"
-                    fill="none"
-                    stroke="#D4AF37"
-                    strokeWidth="5"
-                    strokeDasharray="5 95"
-                    strokeDashoffset="30"
-                  ></circle>{" "}
+                  ></circle>
+                  {donut.map((d) => (
+                    <circle
+                      key={d.cat}
+                      cx="21"
+                      cy="21"
+                      r="15.9"
+                      fill="none"
+                      stroke={d.colour}
+                      strokeWidth="5"
+                      strokeDasharray={`${d.pct} ${100 - d.pct}`}
+                      strokeDashoffset={d.offset}
+                    ></circle>
+                  ))}{" "}
                   <text
                     x="21"
                     y="22.5"
@@ -451,7 +407,7 @@ export default function StatsScreen() {
                     fontFamily="Black Ops One, Impact, sans-serif"
                     fontSize="6"
                   >
-                    47
+                    {S.total}
                   </text>{" "}
                   <text
                     x="21"
@@ -476,50 +432,20 @@ export default function StatsScreen() {
                   }}
                 >
                   {" "}
-                  <li style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                    <span
-                      style={{
-                        width: "12px",
-                        height: "12px",
-                        borderRadius: "3px",
-                        background: "#C1121F",
-                      }}
-                    ></span>
-                    Anime · 26
-                  </li>{" "}
-                  <li style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                    <span
-                      style={{
-                        width: "12px",
-                        height: "12px",
-                        borderRadius: "3px",
-                        background: "#3A86FF",
-                      }}
-                    ></span>
-                    Movies · 12
-                  </li>{" "}
-                  <li style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                    <span
-                      style={{
-                        width: "12px",
-                        height: "12px",
-                        borderRadius: "3px",
-                        background: "#F8F9FA",
-                      }}
-                    ></span>
-                    Series · 7
-                  </li>{" "}
-                  <li style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                    <span
-                      style={{
-                        width: "12px",
-                        height: "12px",
-                        borderRadius: "3px",
-                        background: "#D4AF37",
-                      }}
-                    ></span>
-                    Documentary · 2
-                  </li>{" "}
+                  {donut.length === 0 ? <li style={{ color: "#A8B2C1" }}>No titles in this range yet</li> : null}
+                  {donut.map((d) => (
+                    <li key={d.cat} style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                      <span
+                        style={{
+                          width: "12px",
+                          height: "12px",
+                          borderRadius: "3px",
+                          background: d.colour,
+                        }}
+                      ></span>
+                      {d.cat} · {d.n}
+                    </li>
+                  ))}{" "}
                 </ul>{" "}
               </div>{" "}
             </section>{" "}
@@ -540,7 +466,7 @@ export default function StatsScreen() {
               <div
                 style={{ display: "flex", alignItems: "flex-end", gap: "10px", height: "200px" }}
                 role="img"
-                aria-label="Most ratings are between 8 and 10"
+                aria-label="Your rating distribution from 1 to 10"
               >
                 {" "}
                 {(V.dist || []).map((b, __i5) => (
@@ -588,7 +514,11 @@ export default function StatsScreen() {
               <h2 className="lbl" style={{ margin: "0" }}>
                 Hours watched per month
               </h2>
-              <span style={{ fontSize: "13px", color: "#A8B2C1" }}>Peak: October · 78 hrs</span>
+              <span style={{ fontSize: "13px", color: "#A8B2C1" }}>
+                {S.monthHours[peak] > 0
+                  ? `Peak: ${MONTHS[peak]} · ${Math.round(S.monthHours[peak])} hrs`
+                  : `No hours logged in ${new Date().getFullYear()} yet`}
+              </span>
             </div>{" "}
             <div style={{ display: "flex", alignItems: "flex-end", gap: "14px", height: "220px" }}>
               {" "}

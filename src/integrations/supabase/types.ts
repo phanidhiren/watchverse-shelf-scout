@@ -34,6 +34,7 @@ export type Database = {
           poster_url: string | null
           rating: number | null
           rewatch_count: number
+          runtime_minutes: number | null
           season: number | null
           source: string
           spoiler_notes: string | null
@@ -67,6 +68,7 @@ export type Database = {
           poster_url?: string | null
           rating?: number | null
           rewatch_count?: number
+          runtime_minutes?: number | null
           season?: number | null
           source?: string
           spoiler_notes?: string | null
@@ -100,6 +102,7 @@ export type Database = {
           poster_url?: string | null
           rating?: number | null
           rewatch_count?: number
+          runtime_minutes?: number | null
           season?: number | null
           source?: string
           spoiler_notes?: string | null
@@ -113,6 +116,33 @@ export type Database = {
           user_id?: string
           watched_in?: string | null
           year?: number | null
+        }
+        Relationships: []
+      }
+      friendships: {
+        Row: {
+          addressee: string
+          created_at: string
+          id: string
+          requester: string
+          responded_at: string | null
+          status: string
+        }
+        Insert: {
+          addressee: string
+          created_at?: string
+          id?: string
+          requester: string
+          responded_at?: string | null
+          status?: string
+        }
+        Update: {
+          addressee?: string
+          created_at?: string
+          id?: string
+          requester?: string
+          responded_at?: string | null
+          status?: string
         }
         Relationships: []
       }
@@ -218,7 +248,16 @@ export type Database = {
           username: string
         }[]
       }
+      are_friends: { Args: { _a: string; _b: string }; Returns: boolean }
       check_invite: { Args: { _code: string }; Returns: boolean }
+      find_member: {
+        Args: { _q: string }
+        Returns: { display_name: string; id: string; username: string }[]
+      }
+      my_friend_people: {
+        Args: never
+        Returns: { display_name: string; id: string; username: string; visibility: string }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

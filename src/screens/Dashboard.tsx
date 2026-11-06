@@ -4,6 +4,8 @@ import { Fragment, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMe, greeting } from "@/lib/session";
 import { useEntries, getChars, metaLine, fmtRating, accentFor } from "@/lib/entries";
+import { minutesWatched, streaks } from "@/lib/stats";
+import { FriendRequestBadge } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./dashboard.css";
 
@@ -74,7 +76,9 @@ export default function DashboardScreen() {
             RATED_TO_UNLOCK - rated.length === 1 ? "" : "s"
           } to summon your characters.`;
     }
-    return { rated, avg, watching, figs, unlocked, line };
+    const hours = Math.round(entries.reduce((a, e) => a + minutesWatched(e), 0) / 60);
+    const streak = streaks(entries).current;
+    return { rated, avg, watching, figs, unlocked, line, hours, streak };
   }, [entries]);
   const V = useDC(Logic, { recent: entries.slice(0, 6) });
   // Fig slots ordered #2, #1, #3 like the design.
@@ -235,12 +239,7 @@ export default function DashboardScreen() {
               <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 20c0-2.5 1.5-4.5 4-4.5"></path>
             </svg>
             Friends
-            <span
-              className="badge"
-              style={{ marginLeft: "auto", background: "#C1121F", color: "#F8F9FA" }}
-            >
-              2
-            </span>
+            <FriendRequestBadge />
           </Link>{" "}
           <Link to="/settings">
             <svg
@@ -482,7 +481,7 @@ export default function DashboardScreen() {
                 Hours watched
               </span>
               <p className="bo" style={{ margin: "6px 0 0", fontSize: "36px" }}>
-                —
+                {isLoading ? "…" : D.hours}
               </p>
             </Link>{" "}
             <Link
@@ -516,7 +515,7 @@ export default function DashboardScreen() {
                 Day streak
               </span>
               <p className="bo" style={{ margin: "6px 0 0", fontSize: "36px", color: "#E63946" }}>
-                —
+                {isLoading ? "…" : D.streak}
               </p>
             </Link>{" "}
           </section>{" "}

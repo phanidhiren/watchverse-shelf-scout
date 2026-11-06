@@ -79,6 +79,7 @@ export default function AddEntryScreen() {
   const [season, setSeason] = useState("");
   const [episode, setEpisode] = useState("");
   const [totalEps, setTotalEps] = useState<number | null>(null);
+  const [runtime, setRuntime] = useState<number | null>(null);
   const [started, setStarted] = useState("");
   const [finished, setFinished] = useState("");
   const [genres, setGenres] = useState<string[]>([]);
@@ -118,6 +119,7 @@ export default function AddEntryScreen() {
     setSeason(e.season ? String(e.season) : "");
     setEpisode(e.episode ? String(e.episode) : "");
     setTotalEps(e.total_episodes);
+    setRuntime(e.runtime_minutes ?? null);
     setStarted(e.started_at ?? "");
     setFinished(e.finished_at ?? "");
     const g = [...(e.genres ?? []), ...(e.tags ?? [])];
@@ -191,6 +193,7 @@ export default function AddEntryScreen() {
       setLang(hit.originalLanguage ?? "Japanese");
       setWatchedIn("Sub");
       setTotalEps(hit.episodes);
+      setRuntime(hit.duration ?? null);
       setGenres(hit.genres);
       setGenreOn(hit.genres);
       setMetaGenres(hit.genres);
@@ -212,6 +215,7 @@ export default function AddEntryScreen() {
         setGenreOn(d.genres);
         setMetaGenres(d.genres);
         setTotalEps(d.totalEpisodes);
+        setRuntime(d.runtime ?? null);
         setLang(langName(d.originalLanguage) ?? "");
         if (d.backdropUrl) setBackdrop(d.backdropUrl);
         setChars(d.characters);
@@ -236,6 +240,7 @@ export default function AddEntryScreen() {
     setPoster(null);
     setBackdrop(null);
     setChars([]);
+    setRuntime(null);
     setTitle(q.trim());
   }
 
@@ -258,6 +263,7 @@ export default function AddEntryScreen() {
       status,
       rating,
       total_episodes: totalEps,
+      runtime_minutes: runtime,
     };
     if (mode === "full") {
       const subOut = Object.fromEntries(Object.entries(subs).filter(([, v]) => v != null));
