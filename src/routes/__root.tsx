@@ -75,7 +75,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 /** Absolute URL so WhatsApp/Instagram/Discord link previews can fetch it. */
-const OG_IMAGE = "https://watchverse.lovable.app/og-image.jpg";
+const OG_IMAGE = "https://watchverse-app.lovable.app/og-image.jpg";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
