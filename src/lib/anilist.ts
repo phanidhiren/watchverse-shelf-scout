@@ -129,3 +129,51 @@ export async function aniListCharacters(id: number) {
     source_id: `anilist-char:${c.id}`,
   }));
 }
+
+/** AniList community recommendations for several anime seeds in one GraphQL call. */
+export async function aniListRecommendations(ids: number[]) {
+  const seeds = ids.filter((n) => Number.isFinite(n)).slice(0, 12);
+  if (!seeds.length) return {} as Record<string, any[]>;
+  const body = seeds
+    .map(
+      (id, i) => `s${i}: Media(id: ${id}, type: ANIME) {
+        recommendations(sort: RATING_DESC, perPage: 12) { nodes { rating mediaRecommendation {
+          id title { romaji english } format episodes duration genres seasonYear averageScore countryOfOrigin
+          coverImage { large } bannerImage
+        } } }
+      }`,
+    )
+    .join("\n");
+  const res = await fetch("https://graphql.anilist.co", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query: `query {\n${body}\n}` }),
+  });
+  if (!res.ok) throw new Error(`AniList ${res.status}`);
+  const json = await res.json();
+  const out: Record<string, any[]> = {};
+  seeds.forEach((id, i) => {
+    const nodes: any[] = json?.data?.[`s${i}`]?.recommendations?.nodes ?? [];
+    out[`anilist:${id}`] = nodes
+      .filter((n) => n?.mediaRecommendation && (n.rating ?? 0) > 0)
+      .map((n) => {
+        const m = n.mediaRecommendation;
+        return {
+          source: "anilist",
+          externalId: `anilist:${m.id}`,
+          title: m.title?.english || m.title?.romaji || "Untitled",
+          year: m.seasonYear ?? null,
+          kind: "anime",
+          format: FORMAT[m.format] ?? m.format ?? null,
+          posterUrl: m.coverImage?.large ?? null,
+          backdropUrl: m.bannerImage ?? null,
+          genres: m.genres ?? [],
+          originalLanguage: COUNTRY_LANG[m.countryOfOrigin] ?? "Japanese",
+          episodes: m.episodes ?? null,
+          runtime: m.duration ?? null,
+          quality: typeof m.averageScore === "number" ? m.averageScore / 10 : null,
+        };
+      });
+  });
+  return out;
+}

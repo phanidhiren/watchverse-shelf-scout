@@ -154,3 +154,72 @@ export const externalRatings = createServerFn({ method: "GET" })
       return null;
     }
   });
+
+export type RecHit = {
+  source: "tmdb" | "anilist";
+  externalId: string;
+  title: string;
+  year: number | null;
+  kind: "movie" | "tv" | "anime";
+  format: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  genres: string[];
+  originalLanguage: string | null;
+  episodes: number | null;
+  runtime: number | null;
+  quality: number | null; // 0–10 community score
+};
+
+let genreCache: Map<number, string> | null = null;
+async function tmdbGenres() {
+  if (genreCache) return genreCache;
+  const [m, t] = await Promise.all([tmdb("/genre/movie/list"), tmdb("/genre/tv/list")]);
+  genreCache = new Map<number, string>();
+  for (const g of [...(m.genres ?? []), ...(t.genres ?? [])]) genreCache.set(g.id, g.name);
+  return genreCache;
+}
+
+/** "If you liked X…" recommendations for several TMDB seeds in one call. */
+export const tmdbRecommendations = createServerFn({ method: "POST" })
+  .validator((d: { ids: string[] }) => ({
+    ids: (Array.isArray(d?.ids) ? d.ids : []).filter((x) => /^(movie|tv):\d+$/.test(String(x))).slice(0, 14),
+  }))
+  .handler(async ({ data }): Promise<{ ok: boolean; bySeed: Record<string, RecHit[]> }> => {
+    try {
+      const genres = await tmdbGenres();
+      const bySeed: Record<string, RecHit[]> = {};
+      await Promise.all(
+        data.ids.map(async (seed) => {
+          const [kind, id] = seed.split(":") as ["movie" | "tv", string];
+          try {
+            const j = await tmdb(`/${kind}/${id}/recommendations`, { page: "1" });
+            bySeed[seed] = (j.results ?? []).slice(0, 14).map((r: any): RecHit => {
+              const k = (r.media_type === "tv" || r.media_type === "movie" ? r.media_type : kind) as "movie" | "tv";
+              const date: string = r.release_date || r.first_air_date || "";
+              return {
+                source: "tmdb",
+                externalId: `${k}:${r.id}`,
+                title: r.title || r.name || "Untitled",
+                year: date ? Number(date.slice(0, 4)) : null,
+                kind: k,
+                format: k === "tv" ? "TV series" : "Film",
+                posterUrl: r.poster_path ? `${IMG}/w342${r.poster_path}` : null,
+                backdropUrl: r.backdrop_path ? `${IMG}/w1280${r.backdrop_path}` : null,
+                genres: (r.genre_ids ?? []).map((g: number) => genres.get(g)).filter(Boolean),
+                originalLanguage: r.original_language ?? null,
+                episodes: null,
+                runtime: null,
+                quality: typeof r.vote_average === "number" && r.vote_count > 50 ? r.vote_average : null,
+              };
+            });
+          } catch {
+            bySeed[seed] = [];
+          }
+        }),
+      );
+      return { ok: true, bySeed };
+    } catch {
+      return { ok: false, bySeed: {} };
+    }
+  });

@@ -1,112 +1,209 @@
 // @ts-nocheck
-/* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
+/* Generated from the WATCHVERSE design file — wired to the real recommender. */
+import { Fragment, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { FriendRequestBadge } from "@/lib/social";
-import { DCLogic, useDC, cssStr } from "./dc";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { cssStr } from "./dc";
 import "./suggest.css";
+import { supabase } from "@/integrations/supabase/client";
+import { useSession } from "@/lib/session";
+import { useEntries, accentFor, getChars } from "@/lib/entries";
+import { useFriends, useFriendEntries, titleKey, FriendRequestBadge } from "@/lib/social";
+import { tmdbRecommendations, tmdbSearch } from "@/lib/media.functions";
+import { aniListRecommendations, searchAniList, langName } from "@/lib/anilist";
+import { buildProfile, pickSeeds, rankSuggestions, canonGenres, topGenresFor, MOODS } from "@/lib/suggest";
+import { RatingSlider } from "@/components/RatingSlider";
 
-class Logic extends DCLogic {
-  constructor(p) {
-    super(p);
-    this.state = { sel: { 0: 1, 1: 0, 2: 0, 3: 1, 4: 2 }, added: {}, hidden: {}, busy: false };
-  }
-  renderVals() {
-    const m = this.props.motion ?? true;
-    const s = this.state;
-    const defs = [
-      ["Category", ["Any", "Anime", "Series", "Movie"]],
-      ["Language", ["Any", "Japanese", "English", "Telugu", "Korean"]],
-      ["Genre", ["Any", "Psychological", "Action", "Mystery", "Drama"]],
-      ["Mood", ["Feel-good", "Mind-bending", "Dark", "Action-heavy", "Emotional"]],
-      ["Length", ["Movie", "Short series", "Long series", "Any"]],
-    ];
-    const groups = defs.map((d, gi) => ({
-      n: d[0],
-      opts: d[1].map((l, k) => ({
-        l,
-        cls: "chip" + (gi % 2 ? " b" : "") + (s.sel[gi] === k ? " on" : ""),
-        p: String(s.sel[gi] === k),
-        pick: () => this.setState({ sel: Object.assign({}, s.sel, { [gi]: k }) }),
-      })),
-    }));
-    const data = [
-      [
-        "Monster",
-        "Anime · Japanese · 2004 · 74 eps",
-        96,
-        "#2a1a1a",
-        "You rated Death Note a 9.5 for its mind games — this is a slow-burn psychological chase with a brilliant antagonist.",
-      ],
-      [
-        "Psycho-Pass",
-        "Anime · Japanese · 2012 · 22 eps",
-        92,
-        "#1a2a4a",
-        "Dark, cerebral and morally grey — the same flavour you loved in Death Note and Code Geass.",
-      ],
-      [
-        "Sherlock",
-        "Series · English · 2010 · 13 eps",
-        90,
-        "#1a2a2a",
-        "A genius reading people at a glance — right in line with how much you enjoy Patrick Jane.",
-      ],
-      [
-        "Erased",
-        "Anime · Japanese · 2016 · 12 eps",
-        88,
-        "#3a2a1a",
-        "Short, tense mystery with a strong hook every episode — and a quick watch between exams.",
-      ],
-      [
-        "Lie to Me",
-        "Series · English · 2009 · 48 eps",
-        86,
-        "#2a1a3a",
-        "An expert who reads micro-expressions to crack cases — consultant-style crime like The Mentalist.",
-      ],
-      [
-        "The Promised Neverland",
-        "Anime · Japanese · 2019",
-        84,
-        "#1a3a2a",
-        "Kids out-planning adults in a high-stakes escape — strategy and suspense you rate highly.",
-      ],
-    ];
-    const sugs = data
-      .filter((_, k) => !s.hidden[k])
-      .map((r) => {
-        const k = data.indexOf(r);
-        return {
-          t: r[0],
-          m: r[1],
-          match: r[2],
-          c: r[3],
-          why: r[4],
-          d: (k * 0.06).toFixed(2) + "s",
-          op: 1,
-          addL: s.added[k] ? "✓ In Plan-to-watch" : "＋ Plan to watch",
-          add: () => this.setState({ added: Object.assign({}, s.added, { [k]: !s.added[k] }) }),
-          no: () => this.setState({ hidden: Object.assign({}, s.hidden, { [k]: true }) }),
-        };
-      });
-    return {
-      root: m ? "wv" : "wv rm",
-      groups,
-      sugs,
-      spinCls: s.busy ? "spin" : "",
-      goLabel: s.busy ? "Finding picks…" : "Suggest me",
-      go: () => {
-        this.setState({ busy: true, hidden: {} });
-        setTimeout(() => this.setState({ busy: false }), 1100);
-      },
-    };
-  }
+const CATS = ["Any", "Anime", "Series", "Movie"];
+const MOOD_OPTS = ["Any", ...Object.keys(MOODS)];
+const LENGTHS = ["Any", "Movie", "Short series", "Long series"];
+const GENRES = ["Action", "Adventure", "Comedy", "Crime", "Drama", "Fantasy", "Horror", "Mystery", "Psychological", "Romance", "Sci-Fi", "Thriller", "Supernatural", "Slice of Life", "Sports"];
+const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+function useFeedback() {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["suggest-feedback", user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("suggestion_feedback").select("*").eq("user_id", user.id);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
 }
 
 export default function SuggestScreen() {
-  const V = useDC(Logic);
+  const qc = useQueryClient();
+  const { user } = useSession();
+  const { data: mine = [], isLoading: loadingMine } = useEntries();
+  const { data: feedback = [] } = useFeedback();
+  const { data: rows = [] } = useFriends();
+  const friends = rows.filter((r) => r.status === "accepted");
+  const { data: friendEntries = [] } = useFriendEntries(friends);
+
+  const [f, setF] = useState({ cat: "Any", lang: "Any", genre: "Any", mood: "Any", length: "Any" });
+  const [forWho, setForWho] = useState("me");
+  const [text, setText] = useState("");
+  const [anchor, setAnchor] = useState(null); // { entry, label }
+  const [shuffle, setShuffle] = useState(0);
+  const [seenOpen, setSeenOpen] = useState(null);
+  const [seenRating, setSeenRating] = useState(8);
+  const [hidden, setHidden] = useState(new Set());
+
+  const friend = friends.find((x) => x.otherId === forWho);
+  const theirs = friend ? friendEntries.filter((e) => e.user_id === friend.otherId) : [];
+  const profile = useMemo(() => buildProfile(friend ? [...mine, ...theirs] : mine), [mine, theirs, friend]);
+
+  const seeds = useMemo(() => {
+    if (anchor) return [{ entry: anchor.entry, weight: 1.2 }];
+    const ms = pickSeeds(mine, f.cat);
+    if (!friend) return ms;
+    const ts = pickSeeds(theirs, f.cat).map((s) => ({ ...s, owner: friend.name.split(" ")[0] }));
+    return [...ms.slice(0, 8), ...ts.slice(0, 8)];
+  }, [mine, theirs, friend, f.cat, anchor]);
+
+  const seedIds = seeds.map((s) => s.entry.external_id).filter(Boolean);
+  const recs = useQuery({
+    queryKey: ["recs", seedIds.join(",")],
+    enabled: seedIds.length > 0,
+    staleTime: 1000 * 60 * 30,
+    queryFn: async () => {
+      const tm = seedIds.filter((id) => /^(movie|tv):/.test(id));
+      const ani = seedIds.filter((id) => id.startsWith("anilist:")).map((id) => Number(id.slice(8)));
+      const [a, b] = await Promise.allSettled([
+        tm.length ? tmdbRecommendations({ data: { ids: tm } }) : Promise.resolve({ ok: true, bySeed: {} }),
+        ani.length ? aniListRecommendations(ani) : Promise.resolve({}),
+      ]);
+      return {
+        ...(a.status === "fulfilled" ? a.value.bySeed : {}),
+        ...(b.status === "fulfilled" ? b.value : {}),
+      };
+    },
+  });
+
+  const exclude = useMemo(() => {
+    const s = new Set();
+    for (const e of [...mine, ...theirs]) {
+      if (e.external_id) s.add(e.external_id);
+      s.add(titleKey({ external_id: null, title: e.title }));
+    }
+    for (const fb of feedback) s.add(fb.external_id);
+    for (const h of hidden) s.add(h);
+    return s;
+  }, [mine, theirs, feedback, hidden]);
+
+  const rejectedGenres = useMemo(() => {
+    const m = new Map();
+    for (const fb of feedback) for (const g of canonGenres(fb.genres)) m.set(g, (m.get(g) ?? 0) + 1);
+    return m;
+  }, [feedback]);
+
+  const picks = useMemo(() => {
+    if (!recs.data) return [];
+    const all = rankSuggestions({ bySeed: recs.data, seeds, profile, exclude, rejectedGenres, filters: f, limit: 36 });
+    if (!shuffle) return all.slice(0, 12);
+    // Shuffle within the top 36 for variety, keeping a bias to the best.
+    const rnd = (i) => {
+      const x = Math.sin(i * 9301 + shuffle * 49297) * 233280;
+      return x - Math.floor(x);
+    };
+    return [...all].map((s, i) => ({ s, k: i / all.length + rnd(i) })).sort((a, b) => a.k - b.k).slice(0, 12).map((x) => x.s);
+  }, [recs.data, seeds, profile, exclude, rejectedGenres, f, shuffle]);
+
+  const langs = useMemo(() => ["Any", ...new Set(mine.map((e) => e.original_language).filter(Boolean).sort())], [mine]);
+  const loved = topGenresFor(profile, 3);
+
+  async function anchorOn(e) {
+    e?.preventDefault?.();
+    const q = text.trim().replace(/^(something\s+)?(like|similar to)\s+/i, "");
+    if (!q) {
+      setAnchor(null);
+      return;
+    }
+    const n = norm(q);
+    const own = [...mine, ...theirs].find((x) => x.external_id && (norm(x.title) === n || norm(x.title).includes(n)));
+    if (own) {
+      setAnchor({ entry: { ...own, rating: Math.max(9, Number(own.rating ?? 9)) }, label: own.title });
+      return;
+    }
+    const [a, t] = await Promise.allSettled([searchAniList(q), tmdbSearch({ data: { q } })]);
+    const hit =
+      (t.status === "fulfilled" && t.value.ok && t.value.hits[0]) || (a.status === "fulfilled" && a.value[0]) || null;
+    if (!hit) return toast.error(`Couldn't find “${q}”.`);
+    setAnchor({
+      entry: { id: "anchor", title: hit.title, external_id: hit.externalId, source: hit.source, rating: 9, favourite_characters: [] },
+      label: hit.title,
+    });
+  }
+
+  const insertEntry = useMutation({
+    mutationFn: async ({ s, status, rating }) => {
+      const { error } = await supabase.from("entries").insert({
+        title: s.title,
+        source: s.source,
+        external_id: s.externalId,
+        poster_url: s.posterUrl,
+        backdrop_url: s.backdropUrl,
+        year: s.year,
+        category: s.category,
+        format: s.format,
+        original_language: s.source === "tmdb" ? langName(s.originalLanguage) : s.originalLanguage,
+        genres: s.genres,
+        status,
+        rating: rating ?? null,
+        total_episodes: s.episodes,
+        runtime_minutes: s.runtime,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["entries"] }),
+  });
+  const notInterested = useMutation({
+    mutationFn: async (s) => {
+      const { error } = await supabase
+        .from("suggestion_feedback")
+        .insert({ external_id: s.externalId, title: s.title, genres: s.genres });
+      if (error && error.code !== "23505") throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["suggest-feedback"] }),
+  });
+
+  function act(promise, s, msg) {
+    setHidden((h) => new Set(h).add(s.externalId));
+    promise.then(
+      () => toast.success(msg),
+      (e) => {
+        setHidden((h) => {
+          const n = new Set(h);
+          n.delete(s.externalId);
+          return n;
+        });
+        toast.error(e?.code === "23505" ? "Already in your library." : "Couldn't save: " + (e?.message ?? "error"));
+      },
+    );
+  }
+
+  const chip = (on, blue) => "chip" + (blue ? " b" : "") + (on ? " on" : "");
+  const group = (label, key, opts, blue) => (
+    <div className="fl">
+      <span className="lbl" style={{ fontSize: "10px" }}>
+        {label}
+      </span>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+        {opts.map((o) => (
+          <button key={o} className={chip(f[key] === o, blue)} aria-pressed={String(f[key] === o)} onClick={() => setF({ ...f, [key]: o })}>
+            {o}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  const ratedCount = mine.filter((e) => e.rating != null).length;
+  const loading = loadingMine || (seedIds.length > 0 && recs.isLoading);
+  const V = { root: "wv" };
+
   return (
     <>
       <div
@@ -307,101 +404,93 @@ export default function SuggestScreen() {
             maxWidth: "1200px",
           }}
         >
-          {" "}
-          <header
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              justifyContent: "space-between",
-              alignItems: "flex-end",
-              gap: "16px",
-            }}
-          >
-            {" "}
+          <header style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "16px" }}>
             <div>
               <span className="lbl" style={{ color: "#3A86FF" }}>
-                AI picks from your 47 entries
+                Picked from your {ratedCount} rating{ratedCount === 1 ? "" : "s"}
+                {loved.length ? ` · you love ${loved.join(", ")}` : ""}
               </span>
               <h1 className="cz" style={{ margin: "6px 0 0", fontSize: "36px", fontWeight: "700" }}>
                 What should I watch?
               </h1>
-              <span className="wv-soon" style={{ marginTop: "10px" }}>
-                ✦ Preview · coming in the next update — sample data for now
+            </div>
+            <label className="fl" style={{ flexDirection: "row", alignItems: "center", gap: "8px" }}>
+              <span className="lbl" style={{ fontSize: "10px" }}>
+                Picks for
               </span>
-            </div>{" "}
-            <span
-              className="badge"
-              style={{ background: "rgba(248,249,250,.06)", color: "#A8B2C1" }}
-            >
-              Sample suggestions · spoiler-free
-            </span>{" "}
-          </header>{" "}
+              <select className="inp" style={{ width: "220px" }} value={forWho} onChange={(e) => setForWho(e.target.value)}>
+                <option value="me">Just me</option>
+                {friends.map((x) => (
+                  <option key={x.otherId} value={x.otherId}>
+                    Me + {x.name} (watch together)
+                  </option>
+                ))}
+              </select>
+            </label>
+          </header>
+          {friend && friend.visibility !== "friends" ? (
+            <p style={{ margin: "0", fontSize: "13px", color: "#E9E2C6" }}>
+              {friend.name}'s library is private, so these picks only use your taste.
+            </p>
+          ) : null}
           <div style={{ display: "flex", flexWrap: "wrap", gap: "28px", alignItems: "flex-start" }}>
-            {" "}
             <aside
               className="glass"
               aria-label="Suggestion filters"
-              style={{
-                flex: "1 1 300px",
-                maxWidth: "360px",
-                padding: "22px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "20px",
-              }}
+              style={{ flex: "1 1 300px", maxWidth: "360px", padding: "22px", display: "flex", flexDirection: "column", gap: "20px" }}
             >
-              {" "}
-              {(V.groups || []).map((g, __i4) => (
-                <Fragment key={__i4}>
-                  {" "}
-                  <div className="fl">
-                    <span className="lbl" style={{ fontSize: "10px" }}>
-                      {g.n}
-                    </span>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                      {(g.opts || []).map((o, __i7) => (
-                        <Fragment key={__i7}>
-                          <button className={o.cls} onClick={o.pick} aria-pressed={o.p}>
-                            {o.l}
-                          </button>
-                        </Fragment>
-                      ))}
-                    </div>
-                  </div>{" "}
-                </Fragment>
-              ))}{" "}
+              {group("Category", "cat", CATS, false)}
               <label className="fl">
                 <span className="lbl" style={{ fontSize: "10px" }}>
-                  Anything specific?
+                  Language
                 </span>
-                <textarea
-                  className="inp"
-                  style={{
-                    padding: "12px 14px",
-                    minHeight: "90px",
-                    resize: "vertical",
-                    lineHeight: "1.5",
-                  }}
-                  defaultValue={"something like Death Note but newer"}
-                ></textarea>
-              </label>{" "}
-              <button className="btn btn-p" onClick={V.go} style={{ width: "100%" }}>
-                <svg
-                  className={V.spinCls}
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
+                <select className="inp" value={f.lang} onChange={(e) => setF({ ...f, lang: e.target.value })}>
+                  {langs.map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="fl">
+                <span className="lbl" style={{ fontSize: "10px" }}>
+                  Genre
+                </span>
+                <select className="inp" value={f.genre} onChange={(e) => setF({ ...f, genre: e.target.value })}>
+                  <option>Any</option>
+                  {GENRES.map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
+                </select>
+              </label>
+              {group("Mood", "mood", MOOD_OPTS, true)}
+              {group("Length", "length", LENGTHS, false)}
+              <form className="fl" onSubmit={anchorOn}>
+                <span className="lbl" style={{ fontSize: "10px" }}>
+                  Something like…
+                </span>
+                <input className="inp" placeholder="e.g. like Farzi, or Death Note" value={text} onChange={(e) => setText(e.target.value)} />
+                {anchor ? (
+                  <span style={{ fontSize: "12px", color: "#8FB6FF", fontWeight: "400" }}>
+                    Showing picks like <b>{anchor.label}</b> ·{" "}
+                    <a
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setAnchor(null);
+                        setText("");
+                      }}
+                    >
+                      clear
+                    </a>
+                  </span>
+                ) : null}
+              </form>
+              <button className="btn btn-p" style={{ width: "100%" }} onClick={(e) => (text.trim() && !anchor ? anchorOn(e) : setShuffle(shuffle + 1))}>
+                <svg className={recs.isFetching ? "spin" : ""} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path>
                 </svg>
-                {V.goLabel}
-              </button>{" "}
-            </aside>{" "}
+                {text.trim() && !anchor ? "Find similar" : shuffle ? "Shuffle again" : "Shuffle picks"}
+              </button>
+            </aside>
             <section
               style={{
                 flex: "999 1 520px",
@@ -411,78 +500,106 @@ export default function SuggestScreen() {
                 gap: "18px",
               }}
             >
-              {" "}
-              {(V.sugs || []).map((s, __i4) => (
-                <Fragment key={__i4}>
-                  {" "}
-                  <article
-                    className="glass scard st"
-                    style={{ animationDelay: s.d, opacity: s.op }}
-                  >
-                    {" "}
-                    <div
-                      className="poster"
-                      style={{
-                        width: "110px",
-                        flex: "none",
-                        background: `linear-gradient(165deg, ${s.c}, #0A0A0F 80%)`,
-                      }}
-                    >
-                      <span className="ph">POSTER</span>
-                      <span
-                        className="badge"
-                        style={{ background: "rgba(10,10,15,.8)", color: "#8FB6FF" }}
-                      >
-                        {s.match}% match
-                      </span>
-                    </div>{" "}
-                    <div
-                      style={{ flex: "1", display: "flex", flexDirection: "column", gap: "8px" }}
-                    >
-                      {" "}
-                      <h3 style={{ margin: "0", fontSize: "18px" }}>{s.t}</h3>{" "}
-                      <span style={{ fontSize: "12px", color: "#A8B2C1" }}>{s.m}</span>{" "}
-                      <p
-                        style={{
-                          margin: "0",
-                          fontSize: "14px",
-                          lineHeight: "1.5",
-                          color: "#E1E6EE",
-                        }}
-                      >
-                        <span className="lbl" style={{ fontSize: "9px", color: "#E63946" }}>
-                          Why you'll like it ·{" "}
-                        </span>
-                        {s.why}
-                      </p>{" "}
+              {loading
+                ? [0, 1, 2, 3].map((k) => <div key={k} className="wv-skel" style={{ height: "200px" }}></div>)
+                : null}
+              {!loading && ratedCount === 0 ? (
+                <div className="wv-empty" style={{ gridColumn: "1 / -1" }}>
+                  <b className="cz" style={{ fontSize: "20px", color: "#F8F9FA" }}>
+                    Rate a few titles first
+                  </b>
+                  <span>Suggestions learn from your ratings — log 3–5 favourites to get started.</span>
+                  <Link to="/add" className="btn btn-p">
+                    ＋ Log a title
+                  </Link>
+                </div>
+              ) : null}
+              {!loading && ratedCount > 0 && picks.length === 0 ? (
+                <div className="wv-empty" style={{ gridColumn: "1 / -1" }}>
+                  <span>No picks match these filters. Try loosening one (e.g. Length or Mood).</span>
+                  <button className="btn btn-g" onClick={() => setF({ cat: "Any", lang: "Any", genre: "Any", mood: "Any", length: "Any" })}>
+                    Reset filters
+                  </button>
+                </div>
+              ) : null}
+              {!loading
+                ? picks.map((s, k) => (
+                    <article key={s.externalId} className="glass scard st" style={{ animationDelay: (k * 0.05).toFixed(2) + "s" }}>
                       <div
-                        style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "auto" }}
+                        className="poster"
+                        style={{ width: "110px", flex: "none", background: `linear-gradient(165deg, ${accentFor(s.title)}, #0A0A0F 80%)` }}
                       >
-                        {" "}
-                        <button className="mini add" onClick={s.add}>
-                          {s.addL}
-                        </button>{" "}
-                        <button className="mini" onClick={s.no}>
-                          Not interested
-                        </button>{" "}
-                        <Link
-                          to="/add"
-                          className="mini"
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            textDecoration: "none",
-                          }}
-                        >
-                          Already seen
-                        </Link>{" "}
-                      </div>{" "}
-                    </div>{" "}
-                  </article>{" "}
-                </Fragment>
-              ))}{" "}
-            </section>{" "}
-          </div>{" "}
+                        {s.posterUrl ? <img className="wv-img" src={s.posterUrl} alt="" loading="lazy" /> : null}
+                        <span className="ph">POSTER</span>
+                        <span className="badge" style={{ background: "rgba(10,10,15,.8)", color: "#8FB6FF" }}>
+                          {s.match}% match
+                        </span>
+                      </div>
+                      <div style={{ flex: "1", display: "flex", flexDirection: "column", gap: "8px", minWidth: "0" }}>
+                        <h3 style={{ margin: "0", fontSize: "18px" }}>{s.title}</h3>
+                        <span style={{ fontSize: "12px", color: "#A8B2C1" }}>
+                          {[
+                            s.category,
+                            s.source === "tmdb" ? langName(s.originalLanguage) : s.originalLanguage,
+                            s.year,
+                            s.episodes ? `${s.episodes} eps` : null,
+                            s.quality ? `★ ${s.quality.toFixed(1)} community` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                        <p style={{ margin: "0", fontSize: "14px", lineHeight: "1.5", color: "#E1E6EE" }}>
+                          <span className="lbl" style={{ fontSize: "9px", color: "#E63946" }}>
+                            Why you'll like it ·{" "}
+                          </span>
+                          {s.why}
+                        </p>
+                        {seenOpen === s.externalId ? (
+                          <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "auto" }}>
+                            <RatingSlider compact value={seenRating} onChange={(v) => setSeenRating(v ?? 0)} label={`Your rating for ${s.title}`} />
+                            <div style={{ display: "flex", gap: "6px" }}>
+                              <button
+                                className="mini add"
+                                onClick={() => {
+                                  setSeenOpen(null);
+                                  act(insertEntry.mutateAsync({ s, status: "Completed", rating: seenRating }), s, `Logged ${s.title} · ${seenRating.toFixed(1)}`);
+                                }}
+                              >
+                                Save rating
+                              </button>
+                              <button className="mini" onClick={() => setSeenOpen(null)}>
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "auto" }}>
+                            <button
+                              className="mini add"
+                              onClick={() => act(insertEntry.mutateAsync({ s, status: "Plan to watch" }), s, `${s.title} added to Plan to watch`)}
+                            >
+                              ＋ Plan to watch
+                            </button>
+                            <button className="mini" onClick={() => act(notInterested.mutateAsync(s), s, "Got it — fewer like this")}>
+                              Not interested
+                            </button>
+                            <button
+                              className="mini"
+                              onClick={() => {
+                                setSeenRating(8);
+                                setSeenOpen(s.externalId);
+                              }}
+                            >
+                              Already seen
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  ))
+                : null}
+            </section>
+          </div>
         </main>{" "}
       </div>
     </>
