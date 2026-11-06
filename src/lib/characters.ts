@@ -109,13 +109,30 @@ export function getDismissed(): Set<string> {
     return new Set();
   }
 }
-export function dismiss(id: string) {
+export function dismiss(id: string | string[]) {
   try {
     const s = getDismissed();
-    s.add(id);
-    localStorage.setItem(DISMISS_KEY, JSON.stringify([...s].slice(-500)));
+    for (const x of Array.isArray(id) ? id : [id]) s.add(x);
+    localStorage.setItem(DISMISS_KEY, JSON.stringify([...s].slice(-2000)));
   } catch {}
 }
+
+const PAUSE_KEY = "wv_checkin_paused_until";
+export function pausedUntil(): number {
+  try {
+    return Number(localStorage.getItem(PAUSE_KEY) ?? 0);
+  } catch {
+    return 0;
+  }
+}
+export function pauseCheckIns(days: number) {
+  try {
+    localStorage.setItem(PAUSE_KEY, String(Date.now() + days * 864e5));
+  } catch {}
+}
+
+/** Only titles you rated at least this high get "who stood out?" questions. */
+export const PICK_MIN_RATING = 8.5;
 
 export type CheckIn =
   | { id: string; kind: "love"; character: HallCharacter }
@@ -124,7 +141,7 @@ export type CheckIn =
 /**
  * What to ask next, based on patterns in the library:
  * 1. Characters you picked in 2+ titles but never gave a love score.
- * 2. Highly rated titles (7+) with no favourite picked yet — best first.
+ * 2. Titles you rated 8.5+ with no favourite picked yet — best first.
  * 3. Any remaining favourite without a love score.
  */
 export function checkInQueue(entries: Entry[], dismissed: Set<string>): CheckIn[] {
@@ -137,7 +154,7 @@ export function checkInQueue(entries: Entry[], dismissed: Set<string>): CheckIn[
     .filter(
       (e) =>
         e.rating != null &&
-        Number(e.rating) >= 7 &&
+        Number(e.rating) >= PICK_MIN_RATING &&
         getChars(e).length === 0 &&
         e.source !== "manual" &&
         e.external_id &&

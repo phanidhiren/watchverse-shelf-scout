@@ -7,6 +7,8 @@ import {
   checkInQueue,
   dismiss,
   getDismissed,
+  pausedUntil,
+  pauseCheckIns,
   mentionedIn,
   useCharacterActions,
   displayName,
@@ -143,8 +145,22 @@ export function CharacterCheckIn({ entries }: { entries: Entry[] }) {
   const item = pending[0];
   const { setLove } = useCharacterActions(entries);
   const [love, setLoveValue] = useState<number | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [paused, setPaused] = useState(() => (typeof window === "undefined" ? 0 : pausedUntil()));
 
-  if (!item) return null;
+  if (!item || paused > Date.now()) return null;
+  const dismissMany = (ids: string[]) => {
+    dismiss(ids);
+    setDismissed(getDismissed());
+    setSel(new Set());
+    toast.success(`Dismissed ${ids.length} question${ids.length === 1 ? "" : "s"}`);
+    if (ids.length >= pending.length) setManaging(false);
+  };
+  const label = (q: (typeof pending)[number]) =>
+    q.kind === "pick"
+      ? { main: q.entry.title, sub: `Pick favourites · you rated it ${fmtRating(q.entry.rating)}` }
+      : { main: q.character.name, sub: `Set character love · in ${q.character.titles.length} title${q.character.titles.length === 1 ? "" : "s"}` };
   const skip = () => {
     setSkipped((s) => new Set(s).add(item.id));
     setLoveValue(null);
@@ -171,9 +187,80 @@ export function CharacterCheckIn({ entries }: { entries: Entry[] }) {
         <span className="lbl" style={{ color: "#D4AF37" }}>
           ✦ Character check-in · {pending.length} to go
         </span>
-        <span style={{ fontSize: "12px", color: "#A8B2C1" }}>Character love ranks your Hall — separate from title ratings</span>
+        <span style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button type="button" className="chip" onClick={() => setManaging(!managing)} aria-expanded={managing}>
+            {managing ? "Back to questions" : `Manage all ${pending.length}`}
+          </button>
+          <button
+            type="button"
+            className="chip"
+            onClick={() => {
+              pauseCheckIns(7);
+              setPaused(pausedUntil());
+              toast("Check-ins paused for a week");
+            }}
+          >
+            Pause for a week
+          </button>
+        </span>
       </div>
-      {item.kind === "pick" ? (
+      {managing ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+            <button type="button" className="chip" onClick={() => setSel(sel.size === pending.length ? new Set() : new Set(pending.map((q) => q.id)))}>
+              {sel.size === pending.length ? "Select none" : "Select all"}
+            </button>
+            <button type="button" className="btn btn-g" disabled={!sel.size} onClick={() => dismissMany([...sel])}>
+              Dismiss selected ({sel.size})
+            </button>
+            <button type="button" className="btn btn-d" onClick={() => dismissMany(pending.map((q) => q.id))}>
+              Dismiss all {pending.length}
+            </button>
+          </div>
+          <div style={{ maxHeight: "360px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "6px", paddingRight: "4px" }}>
+            {pending.map((q) => {
+              const l = label(q);
+              const on = sel.has(q.id);
+              return (
+                <label
+                  key={q.id}
+                  style={{
+                    display: "flex",
+                    gap: "12px",
+                    alignItems: "center",
+                    padding: "10px 12px",
+                    borderRadius: "10px",
+                    background: on ? "rgba(193,18,31,.14)" : "#12131A",
+                    border: "1px solid " + (on ? "rgba(230,57,70,.6)" : "rgba(248,249,250,.06)"),
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={() =>
+                      setSel((s) => {
+                        const n = new Set(s);
+                        if (n.has(q.id)) n.delete(q.id);
+                        else n.add(q.id);
+                        return n;
+                      })
+                    }
+                    style={{ width: "18px", height: "18px", accentColor: "#C1121F" }}
+                  />
+                  <span style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                    <b style={{ fontSize: "14px" }}>{l.main}</b>
+                    <span style={{ fontSize: "12px", color: "#A8B2C1" }}>{l.sub}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <span style={{ fontSize: "12px", color: "#A8B2C1" }}>
+            Dismissed questions won't come back. You can still add characters any time from Hall → Add a character.
+          </span>
+        </div>
+      ) : item.kind === "pick" ? (
         <>
           <h2 className="cz" style={{ margin: "0", fontSize: "24px", fontWeight: 700, lineHeight: 1.3 }}>
             Who stood out in {item.entry.title}?
