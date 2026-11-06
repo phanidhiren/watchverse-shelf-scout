@@ -5,6 +5,8 @@ import { Link } from "@tanstack/react-router";
 import { useMe, greeting } from "@/lib/session";
 import { useEntries, getChars, metaLine, fmtRating, accentFor } from "@/lib/entries";
 import { minutesWatched, streaks } from "@/lib/stats";
+import { hallCharacters } from "@/lib/characters";
+import { CharacterCheckIn } from "@/components/CharacterCheckIn";
 import { FriendRequestBadge } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./dashboard.css";
@@ -53,14 +55,10 @@ export default function DashboardScreen() {
       ? (rated.reduce((a, e) => a + Number(e.rating), 0) / rated.length).toFixed(1)
       : "—";
     const watching = entries.filter((e) => e.status === "Watching" || e.status === "Rewatching");
-    // Hero figures: favourite characters from the highest-rated titles.
-    const figs: { name: string; title: string; img: string | null }[] = [];
-    for (const e of [...rated].sort((a, b) => Number(b.rating) - Number(a.rating))) {
-      for (const c of getChars(e)) {
-        if (figs.length < 3 && !figs.some((f) => f.name === c.name))
-          figs.push({ name: c.name, title: e.title, img: c.image_url ?? null });
-      }
-    }
+    // Hero figures: your top characters by character love (merged across titles).
+    const figs = hallCharacters(entries)
+      .slice(0, 3)
+      .map((h) => ({ name: h.name, title: h.titles[0]?.title ?? "", img: h.img }));
     const unlocked = rated.length >= RATED_TO_UNLOCK;
     const first = watching[0];
     let line = "Log your first title and your Hall of Characters starts filling up.";
@@ -445,8 +443,9 @@ export default function DashboardScreen() {
                   </div>{" "}
                 </Fragment>
               ))}{" "}
-            </div>{" "}
+            </div>
           </section>{" "}
+          {D.unlocked ? <CharacterCheckIn entries={entries} /> : null}
           <section
             style={{
               display: "grid",

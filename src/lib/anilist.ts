@@ -104,3 +104,28 @@ export function langName(code: string | null | undefined) {
   if (!code) return null;
   return LANG_NAMES[code] ?? code.toUpperCase();
 }
+
+
+const CHAR_QUERY = `
+query ($id: Int) {
+  Media(id: $id, type: ANIME) {
+    characters(sort: [ROLE, RELEVANCE], perPage: 16) { nodes { id name { full } image { large } } }
+  }
+}`;
+
+/** Main + supporting characters for one AniList anime (by numeric id). */
+export async function aniListCharacters(id: number) {
+  const res = await fetch("https://graphql.anilist.co", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query: CHAR_QUERY, variables: { id } }),
+  });
+  if (!res.ok) throw new Error(`AniList ${res.status}`);
+  const json = await res.json();
+  const nodes: any[] = json?.data?.Media?.characters?.nodes ?? [];
+  return nodes.map((c) => ({
+    name: c.name?.full ?? "Unknown",
+    image_url: c.image?.large ?? null,
+    source_id: `anilist-char:${c.id}`,
+  }));
+}

@@ -95,7 +95,7 @@ export const tmdbDetails = createServerFn({ method: "GET" })
       const j = await tmdb(`/${data.kind}/${data.id}`, { append_to_response: append });
       const cast: any[] =
         data.kind === "tv" ? (j.aggregate_credits?.cast ?? []) : (j.credits?.cast ?? []);
-      const characters = cast.slice(0, 10).map((c: any) => ({
+      const characters = cast.slice(0, 14).map((c: any) => ({
         name:
           (data.kind === "tv" ? c.roles?.[0]?.character : c.character) || c.name || "Unknown",
         image_url: c.profile_path ? `${IMG}/w300${c.profile_path}` : null,

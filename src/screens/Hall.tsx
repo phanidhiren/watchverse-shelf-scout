@@ -3,6 +3,9 @@
 import { Fragment, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { useEntries, getChars, fmtRating } from "@/lib/entries";
+import { useState } from "react";
+import { hallCharacters } from "@/lib/characters";
+import { CharacterCheckIn, CastPicker, LoveEditor } from "@/components/CharacterCheckIn";
 import { FriendRequestBadge } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./hall.css";
@@ -32,7 +35,7 @@ class Logic extends DCLogic {
       entryId: f[6],
       upper: f[0].toUpperCase(),
       tier: s.sel < 3 ? "★ Legendary" : "◆ Epic",
-      score: f[3] === "—" ? "not rated yet" : "rated " + f[3] + "/10",
+      score: f[3] === "—" ? "love not set yet" : "love " + f[3] + "/10",
     };
     const figs = data.map((d, k) => ({
       name: d[0],
@@ -89,26 +92,35 @@ class Logic extends DCLogic {
 
 export default function HallScreen() {
   const { data: entries = [], isLoading } = useEntries();
+  const [order, setOrder] = useState("love");
+  const [adding, setAdding] = useState(false);
+  const [addId, setAddId] = useState("");
+  const hall = useMemo(() => {
+    const list = hallCharacters(entries);
+    if (order === "titles") list.sort((a, b) => b.titles.length - a.titles.length || b.score - a.score);
+    if (order === "az") list.sort((a, b) => a.name.localeCompare(b.name));
+    return list;
+  }, [entries, order]);
   const H = useMemo(() => {
     const rated = entries.filter((e) => e.rating != null);
-    const chars: any[] = [];
-    for (const e of [...rated].sort((a, b) => Number(b.rating) - Number(a.rating))) {
-      for (const c of getChars(e)) {
-        if (chars.some((x) => x.name === c.name)) continue;
-        chars.push({
-          name: c.name,
-          title: e.title,
-          cat: e.category,
-          r: fmtRating(e.rating),
-          why: `rated ${e.title} a ${fmtRating(e.rating)} and picked ${c.name} as a favourite`,
-          img: c.image_url ?? null,
-          entryId: e.id,
-        });
-      }
-    }
-    return { rated: rated.length, chars: chars.slice(0, 24) };
-  }, [entries]);
+    const chars = hall.slice(0, 48).map((h) => ({
+      key: h.key,
+      name: h.name,
+      title: h.titles.length > 1 ? `${h.titles[0]!.title} +${h.titles.length - 1}` : h.titles[0]?.title ?? "",
+      cat: h.titles[0]?.category ?? "",
+      r: h.love != null ? fmtRating(h.love) : "—",
+      why:
+        h.love != null
+          ? `love them ${fmtRating(h.love)}/10 — they're in ${h.titles.map((t) => t.title).slice(0, 3).join(", ")}${h.titles.length > 3 ? "…" : ""}`
+          : `picked them in ${h.titles.map((t) => t.title).slice(0, 3).join(", ")} — set a love score below to rank them properly`,
+      img: h.img,
+      entryId: h.titles[0]?.id ?? null,
+    }));
+    return { rated: rated.length, chars };
+  }, [entries, hall]);
   const V = useDC(Logic, { rated: isLoading ? 5 : H.rated, chars: H.chars });
+  const featChar = hall.find((h) => h.name === V.feat?.name);
+  const addEntry = entries.find((e) => e.id === addId);
   return (
     <>
       <div
@@ -337,12 +349,15 @@ export default function HallScreen() {
                 <span className="lbl" style={{ fontSize: "10px" }}>
                   Order
                 </span>
-                <select className="inp" style={{ width: "180px" }}>
-                  <option>Highest rated</option>
-                  <option>Pinned first</option>
-                  <option>Recently added</option>
+                <select className="inp" style={{ width: "180px" }} value={order} onChange={(e) => setOrder(e.target.value)}>
+                  <option value="love">Character love</option>
+                  <option value="titles">Most titles</option>
+                  <option value="az">A–Z</option>
                 </select>
               </label>{" "}
+              <button className="btn btn-p" onClick={() => setAdding(!adding)} aria-expanded={adding}>
+                {adding ? "Close" : "＋ Add a character"}
+              </button>
               {V.canPreview ? (
                 <button className="btn btn-g" onClick={V.toggleLock} aria-pressed={V.lockP}>
                   {V.lockBtn}
@@ -350,6 +365,32 @@ export default function HallScreen() {
               ) : null}{" "}
             </div>{" "}
           </header>{" "}
+          {adding ? (
+            <section className="glass wv-checkin" aria-label="Add a character">
+              <span className="lbl" style={{ color: "#D4AF37" }}>
+                ＋ Add a character
+              </span>
+              <label className="fl">
+                Which title are they from?
+                <select className="inp" value={addId} onChange={(e) => setAddId(e.target.value)}>
+                  <option value="">Choose from your library…</option>
+                  {[...entries]
+                    .filter((e) => e.source !== "manual" && e.external_id)
+                    .sort((a, b) => a.title.localeCompare(b.title))
+                    .map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.title}
+                        {e.year ? ` (${e.year})` : ""}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {addEntry ? (
+                <CastPicker key={addEntry.id} entry={addEntry} entries={entries} onDone={() => setAddId("")} />
+              ) : null}
+            </section>
+          ) : null}
+          {!V.locked ? <CharacterCheckIn entries={entries} /> : null}
           {V.noChars ? (
             <div className="wv-empty">
               <b className="cz" style={{ fontSize: "22px", color: "#F8F9FA" }}>
@@ -572,7 +613,7 @@ export default function HallScreen() {
                     {" "}
                     <div className="glass" style={{ padding: "14px" }}>
                       <span className="lbl" style={{ fontSize: "9px" }}>
-                        Your rating
+                        Character love
                       </span>
                       <p
                         className="bo"
@@ -607,8 +648,9 @@ export default function HallScreen() {
                     </Link>
                   </div>{" "}
                   <span style={{ fontSize: "12px", color: "#A8B2C1" }}>
-                    Character images come from AniList and TMDB, or you can upload your own.
-                  </span>{" "}
+                    Character images come from AniList (anime) and TMDB (live-action shows the actor).
+                  </span>
+                  {featChar ? <LoveEditor character={featChar} entries={entries} /> : null}{" "}
                 </div>{" "}
               </section>{" "}
               <section style={{ display: "flex", flexDirection: "column", gap: "14px" }}>

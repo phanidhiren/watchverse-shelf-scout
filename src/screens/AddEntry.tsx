@@ -8,10 +8,12 @@ import "./add.css";
 import { searchAniList, langName, LANG_NAMES } from "@/lib/anilist";
 import { tmdbSearch, tmdbDetails } from "@/lib/media.functions";
 import { RatingSlider } from "@/components/RatingSlider";
+import { titleKey } from "@/lib/social";
 import {
   useEntry,
   useSaveEntry,
   useBulkInsert,
+  useEntries,
   CATEGORIES,
   STATUSES,
   SUB_KEYS,
@@ -119,6 +121,11 @@ export default function AddEntryScreen() {
 
   const [mode, setMode] = useState<"quick" | "full" | "bulk">("full");
   const bulkSave = useBulkInsert();
+  const { data: library = [] } = useEntries();
+  // One entry per title: same TMDB/AniList id, or same title when added manually.
+  const libByKey = useMemo(() => new Map(library.map((e) => [titleKey(e), e])), [library]);
+  const inLibrary = (externalId: string | null, t: string) =>
+    libByKey.get(externalId || "t:" + t.trim().toLowerCase());
   const [batch, setBatch] = useState<any[]>([]);
   const [q, setQ] = useState("");
   const dq = useDebounced(q, 350);
@@ -316,6 +323,11 @@ export default function AddEntryScreen() {
       setBatch(batch.filter((r) => r.externalId !== hit.externalId));
       return;
     }
+    const existing = inLibrary(hit.externalId, hit.title);
+    if (existing) {
+      toast.info(`“${existing.title}” is already in your library — skipped.`);
+      return;
+    }
     addHit(hit, null);
   }
   function addHit(hit: any, rating: number | null, status = "Completed") {
@@ -377,12 +389,15 @@ export default function AddEntryScreen() {
     setPasteProgress({ done: 0, total: items.length });
     let found = 0;
     const missed: string[] = [];
+    const already: string[] = [];
     for (let i = 0; i < items.length; i += 3) {
       const chunk = items.slice(i, i + 3);
       const hits = await Promise.all(chunk.map((it) => bestMatch(it)));
       chunk.forEach((it, k) => {
         const hit = hits[k];
-        if (hit) {
+        if (hit && inLibrary(hit.externalId, hit.title)) {
+          already.push(hit.title);
+        } else if (hit) {
           found += 1;
           addHit(hit, it.rating, it.rating != null ? "Completed" : "Completed");
         } else {
@@ -397,14 +412,28 @@ export default function AddEntryScreen() {
     }
     setPasteProgress(null);
     setPasteText("");
+    if (already.length)
+      toast.info(`Skipped ${already.length} already in your library: ${already.slice(0, 3).join(", ")}${already.length > 3 ? "…" : ""}`);
     if (missed.length)
       toast.info(`Matched ${found} of ${items.length}. Couldn't find: ${missed.slice(0, 3).join(", ")}${missed.length > 3 ? "…" : ""} — added as manual rows.`);
     else toast.success(`Matched all ${found} titles — check them, then Save all.`);
   }
   const updRow = (key, patch) => setBatch((b) => b.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   async function saveBatch() {
-    const rows = batch.filter((r) => r.title.trim());
-    if (!rows.length) return toast.error("Add a few titles from the search first.");
+    const seen = new Set<string>();
+    const skipped: string[] = [];
+    const rows = batch.filter((r) => {
+      if (!r.title.trim()) return false;
+      const k = r.externalId || "t:" + r.title.trim().toLowerCase();
+      if (seen.has(k) || inLibrary(r.externalId, r.title)) {
+        skipped.push(r.title);
+        return false;
+      }
+      seen.add(k);
+      return true;
+    });
+    if (!rows.length)
+      return toast.error(skipped.length ? "Everything in this batch is already in your library." : "Add a few titles from the search first.");
     try {
       await bulkSave.mutateAsync(
         rows.map((r) => ({
@@ -424,7 +453,10 @@ export default function AddEntryScreen() {
           total_episodes: r.totalEps,
         })),
       );
-      toast.success(`${rows.length} title${rows.length === 1 ? "" : "s"} added to your library`);
+      toast.success(
+        `${rows.length} title${rows.length === 1 ? "" : "s"} added to your library` +
+          (skipped.length ? ` · ${skipped.length} duplicate${skipped.length === 1 ? "" : "s"} skipped` : ""),
+      );
       setBatch([]);
       navigate({ to: "/library" });
     } catch (err) {
@@ -435,6 +467,12 @@ export default function AddEntryScreen() {
   async function onSave() {
     const t = title.trim();
     if (!t) return toast.error("Pick a title from the search, or add one manually.");
+    const dup = inLibrary(externalId, t);
+    if (dup && dup.id !== editId) {
+      toast.info(`“${dup.title}” is already in your library — opening it so you can edit.`);
+      navigate({ to: "/title", search: { id: dup.id } });
+      return;
+    }
     const num = (v: string) => (v.trim() === "" ? null : Math.max(0, parseInt(v, 10) || 0));
     const genreList = genreOn.filter((g) => genres.includes(g));
     const values: any = {
@@ -466,7 +504,12 @@ export default function AddEntryScreen() {
         sub_ratings: subOut,
         liked_text: liked.trim() || null,
         disliked_text: disliked.trim() || null,
-        favourite_characters: favs.map((c) => ({ name: c.name, image_url: c.image_url ?? null, source_id: c.source_id ?? null })),
+        favourite_characters: favs.map((c) => ({
+          name: c.name,
+          image_url: c.image_url ?? null,
+          source_id: c.source_id ?? null,
+          love: c.love ?? null,
+        })),
         spoiler_notes: spoiler.trim() || null,
       });
     } else if (!editId) {
@@ -481,7 +524,9 @@ export default function AddEntryScreen() {
       toast.success(editId ? "Entry updated" : `“${row.title}” added to your library`);
       navigate({ to: "/title", search: { id: row.id } });
     } catch (err) {
-      toast.error("Couldn't save: " + (err?.message ?? "unknown error"));
+      toast.error(
+        err?.code === "23505" ? "That title is already in your library." : "Couldn't save: " + (err?.message ?? "unknown error"),
+      );
     }
   }
 
@@ -810,6 +855,7 @@ export default function AddEntryScreen() {
                               r.year,
                               r.source === "anilist" && r.episodes ? `${r.episodes} eps` : null,
                               r.source === "anilist" ? "AniList" : "TMDB",
+                              inLibrary(r.externalId, r.title) ? "✓ In your library" : null,
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -1123,7 +1169,9 @@ export default function AddEntryScreen() {
                             key={c.source_id ?? c.name}
                             className={chip(on)}
                             aria-pressed={String(on)}
-                            onClick={() => setFavs(on ? favs.filter((f) => f.name !== c.name) : [...favs, c])}
+                            onClick={() =>
+                              setFavs(on ? favs.filter((f) => f.name !== c.name) : [...favs, { ...c, love: c.love ?? rating ?? 8 }])
+                            }
                           >
                             {on ? "★ " : ""}
                             {c.name}
@@ -1131,6 +1179,26 @@ export default function AddEntryScreen() {
                         );
                       })}
                     </div>
+                    {favs.length ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                        <span style={{ fontSize: "12px", color: "#A8B2C1" }}>
+                          Character love ranks your Hall of Characters — it can be higher than the title's rating.
+                        </span>
+                        {favs.map((c) => (
+                          <div key={c.name} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                            <span className="lbl" style={{ fontSize: "10px" }}>
+                              How much do you love {c.name}?
+                            </span>
+                            <RatingSlider
+                              compact
+                              value={c.love ?? null}
+                              label={`Character love for ${c.name}`}
+                              onChange={(v) => setFavs(favs.map((x) => (x.name === c.name ? { ...x, love: v } : x)))}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                     <label className="fl">
                       Spoiler notes · blurred until clicked
                       <textarea

@@ -7,7 +7,13 @@ export type Entry = Tables<"entries">;
 export type EntryInsert = TablesInsert<"entries">;
 export type EntryUpdate = TablesUpdate<"entries">;
 
-export type FavouriteCharacter = { name: string; image_url?: string | null; source_id?: string | null };
+export type FavouriteCharacter = {
+  name: string;
+  image_url?: string | null;
+  source_id?: string | null;
+  /** How much the user loves this character, 0–10 (independent of the title rating). */
+  love?: number | null;
+};
 
 export const CATEGORIES = ["Movie", "Anime", "Series", "Documentary", "Other"] as const;
 export const STATUSES = [
