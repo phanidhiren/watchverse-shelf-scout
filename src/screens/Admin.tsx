@@ -301,7 +301,7 @@ export default function AdminScreen() {
               <p className="bo" style={{ margin: "6px 0 0", fontSize: "36px" }}>
                 {V.userCount}
               </p>
-              <span style={{ fontSize: "12px", color: "#A8B2C1" }}>invite-only</span>
+              <span style={{ fontSize: "12px", color: "#A8B2C1" }}>open sign-up</span>
             </div>{" "}
             <div className="glass st" style={{ padding: "20px", animationDelay: ".06s" }}>
               <span className="lbl" style={{ fontSize: "10px" }}>

@@ -1,10 +1,10 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
 import { Fragment, useEffect, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useSession } from "@/lib/session";
+import { useSession, PENDING_INVITE_KEY } from "@/lib/session";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./auth.css";
 
@@ -40,19 +40,20 @@ function friendlyAuthError(msg = "") {
     return "That email already has an account — try signing in.";
   if (m.includes("password") && m.includes("characters")) return "Password must be at least 6 characters.";
   if (m.includes("database error saving new user"))
-    return "Sign-up was refused — check your invite code and the checkbox.";
+    return "Sign-up failed on our side — please try again in a moment.";
   if (m.includes("banned")) return "This account has been suspended by the site owner.";
   return msg || "Something went wrong. Please try again.";
 }
 
 export default function AuthScreen() {
-  const V = useDC(Logic);
+  const search = useSearch({ strict: false }) as { invite?: string; mode?: string };
+  const V = useDC(Logic, { startOnSignUp: !!search.invite || search.mode === "signup" });
   const navigate = useNavigate();
   const { user, loading } = useSession();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [invite, setInvite] = useState("");
+  const [invite, setInvite] = useState((search.invite ?? "").toUpperCase());
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -81,10 +82,12 @@ export default function AuthScreen() {
     if (!consent) return toast.error("Please tick the owner-visibility checkbox.");
     setBusy(true);
     const code = invite.trim().toUpperCase();
-    const { data: ok, error: checkErr } = await supabase.rpc("check_invite", { _code: code });
-    if (checkErr || ok !== true) {
-      setBusy(false);
-      return toast.error(friendlyAuthError("INVALID_INVITE"));
+    if (code) {
+      const { data: ok, error: checkErr } = await supabase.rpc("check_invite", { _code: code });
+      if (checkErr || ok !== true) {
+        setBusy(false);
+        return toast.error("That invite code isn't valid or was already used — clear it to sign up without one.");
+      }
     }
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
@@ -106,6 +109,11 @@ export default function AuthScreen() {
   }
 
   async function google() {
+    // Google can't carry the invite code through its redirect — park it and redeem after sign-in.
+    const code = V.isUp ? invite.trim().toUpperCase() : "";
+    try {
+      if (code) localStorage.setItem(PENDING_INVITE_KEY, code);
+    } catch {}
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: `${window.location.origin}/dashboard` },
@@ -362,7 +370,7 @@ export default function AuthScreen() {
               <>
                 {" "}
                 <label className="fl">
-                  Invite code
+                  Invite code · optional
                   <input
                     className="inp"
                     placeholder="e.g. WV-7K2Q-RED"
@@ -440,7 +448,7 @@ export default function AuthScreen() {
                   {busy ? "Creating…" : "Create my library"}
                 </button>{" "}
                 <span style={{ fontSize: "12px", color: "#A8B2C1", textAlign: "center" }}>
-                  The very first account becomes the owner and doesn't need an invite code.
+                  Got a friend's invite code? Add it and you'll be friends automatically.
                 </span>{" "}
               </>
             ) : null}{" "}

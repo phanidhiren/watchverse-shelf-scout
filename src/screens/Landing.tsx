@@ -109,7 +109,7 @@ export default function LandingScreen() {
             >
               {" "}
               <span className="lbl st" style={{ color: "#E63946" }}>
-                Invite-only · For people who actually watch
+                Free · For people who actually watch
               </span>{" "}
               <h1
                 className="cz st"
@@ -143,8 +143,8 @@ export default function LandingScreen() {
                 style={{ display: "flex", gap: "14px", flexWrap: "wrap", animationDelay: ".24s" }}
               >
                 {" "}
-                <Link to="/auth" className="btn btn-p">
-                  Join with invite code
+                <Link to="/auth" search={{ mode: "signup" }} className="btn btn-p">
+                  Create your account
                 </Link>{" "}
                 <Link to="/auth" className="btn btn-g">
                   I already have an account
@@ -407,9 +407,9 @@ export default function LandingScreen() {
                   01
                 </span>
                 <div>
-                  <h3 style={{ margin: "0 0 6px", fontSize: "18px" }}>Get an invite</h3>
+                  <h3 style={{ margin: "0 0 6px", fontSize: "18px" }}>Sign up</h3>
                   <p style={{ margin: "0", color: "#A8B2C1", lineHeight: "1.55" }}>
-                    The owner sends you a code. Your library is yours alone.
+                    Email or Google. Got a friend's invite code? You'll be connected instantly.
                   </p>
                 </div>
               </div>{" "}
@@ -458,8 +458,8 @@ export default function LandingScreen() {
               <h2 className="cz" style={{ margin: "0", fontSize: "30px", fontWeight: "700" }}>
                 Your next favourite is waiting.
               </h2>{" "}
-              <Link to="/auth" className="btn btn-p">
-                Join with invite code
+              <Link to="/auth" search={{ mode: "signup" }} className="btn btn-p">
+                Create your account
               </Link>{" "}
             </div>{" "}
           </section>{" "}

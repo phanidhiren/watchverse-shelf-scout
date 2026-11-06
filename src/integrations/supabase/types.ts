@@ -254,6 +254,7 @@ export type Database = {
         Args: { _q: string }
         Returns: { display_name: string; id: string; username: string }[]
       }
+      redeem_invite: { Args: { _code: string }; Returns: string }
       my_friend_people: {
         Args: never
         Returns: { display_name: string; id: string; username: string; visibility: string }[]
