@@ -328,7 +328,9 @@ html:not([data-role="owner"]) a[href="/admin"] {
 .wv-by-keep b{text-transform:none;letter-spacing:.08em;font-size:12px}
 
 /* ================= Phone layout (≤760px) ================= */
-.wv-mtop,.wv-mbar,.wv-sheet-bg,.wv-ftoggle{display:none}
+.wv-mtop,.wv-mbar,.wv-sheet-bg{display:none}
+.wv-filters:not(.open){display:none!important}
+@media (max-width:760px){.wv-ftoggle{flex:1;justify-content:center}}
 /* App screens: drop the artboard heights (desktop too) so short pages don't scroll into empty space */
 div[class^="s-"]:has(> aside.side),.s-admin{min-height:100vh!important}
 @media (max-width:760px){
@@ -358,8 +360,6 @@ div[class^="s-"]:has(> aside.side),.s-admin{min-height:100vh!important}
   .wv-addposter{max-width:130px!important}
   div[class^="s-"] .poster .badge{font-size:8px!important;padding:3px 4px!important;letter-spacing:.05em!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62%}
   div[class^="s-"] main b,div[class^="s-"] main h3{overflow-wrap:anywhere}
-  .wv-ftoggle{display:inline-flex!important}
-  .wv-filters{display:none!important}
   .wv-filters.open{display:flex!important;max-width:none!important;flex-basis:100%!important}
   .s-admin{padding-top:58px}
   .s-admin > div[style*="1360px"]{padding:16px 14px 112px!important}
