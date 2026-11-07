@@ -403,3 +403,10 @@ div[class^="s-"]:has(> aside.side),.s-admin{min-height:100vh!important}
 }
 @keyframes wvFade{from{opacity:0}to{opacity:1}}
 @keyframes wvUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+
+/* Sign-up: "check your email" box sits right above the Create button */
+.wv-sent{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:12px;background:rgba(46,204,113,.1);
+  border:1px solid rgba(46,204,113,.55);color:#C9D1DC;font-size:14px;line-height:1.5;animation:wvUp .35s cubic-bezier(.2,.8,.2,1),wvPulse 1.6s ease 2}
+.wv-sent > b{color:#7CF0A8;font-size:15px}
+.wv-sent span b{color:#F8F9FA}
+@keyframes wvPulse{0%,100%{box-shadow:0 0 0 0 rgba(46,204,113,0)}50%{box-shadow:0 0 0 6px rgba(46,204,113,.18)}}

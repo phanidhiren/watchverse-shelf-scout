@@ -62,6 +62,8 @@ class Logic extends DCLogic {
       together: f.together,
       top5: f.top5,
       canRemove: !f.empty,
+      uid: f.empty ? null : f.uid,
+      private: !!f.private,
       remove: () => (this.props.remove as any)?.(f.id, f.n),
     };
     const reqs = ((this.props.reqs as any[]) ?? []).map((q) => ({
@@ -133,6 +135,7 @@ export default function FriendsScreen() {
         const tm = tasteMatch(mine, list);
         return {
           id: r.id,
+          uid: r.otherId,
           n: r.name,
           i: (r.name[0] ?? "?").toUpperCase(),
           bg: AV[k % AV.length],
@@ -610,6 +613,16 @@ export default function FriendsScreen() {
                   <span style={{ fontSize: "14px", color: "#A8B2C1" }}>
                     {V.sel.count} shared title{V.sel.count === 1 ? "" : "s"} · {V.sel.visLine}
                   </span>
+                  {V.sel.uid && !V.sel.private ? (
+                    <Link
+                      to="/friend"
+                      search={{ id: V.sel.uid }}
+                      className="btn btn-p"
+                      style={{ alignSelf: "flex-start", marginTop: "6px", minHeight: "40px", fontSize: "14px" }}
+                    >
+                      View {V.sel.short}'s library & top characters →
+                    </Link>
+                  ) : null}
                   {V.sel.canRemove ? (
                     <button
                       className="mini"

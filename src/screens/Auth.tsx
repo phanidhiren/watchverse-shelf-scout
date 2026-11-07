@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -56,6 +56,7 @@ export default function AuthScreen() {
   const [password, setPassword] = useState("");
   const [invite, setInvite] = useState((search.invite ?? "").toUpperCase());
   const [consent, setConsent] = useState(false);
+  const sentRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
@@ -105,6 +106,7 @@ export default function AuthScreen() {
       navigate({ to: "/dashboard" });
     } else {
       setSentTo(email.trim());
+      setTimeout(() => sentRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
       toast.success("Almost there — check your email to confirm your account.");
     }
   }
@@ -308,24 +310,6 @@ export default function AuthScreen() {
                 Sign up
               </button>{" "}
             </div>{" "}
-            {sentTo ? (
-              <p
-                role="status"
-                style={{
-                  margin: "0",
-                  padding: "14px",
-                  borderRadius: "12px",
-                  background: "rgba(58,134,255,.12)",
-                  border: "1px solid rgba(58,134,255,.45)",
-                  color: "#C9D1DC",
-                  fontSize: "14px",
-                  lineHeight: "1.5",
-                }}
-              >
-                We sent a confirmation link to <b style={{ color: "#F8F9FA" }}>{sentTo}</b>. Open it,
-                then come back and sign in.
-              </p>
-            ) : null}{" "}
             <button className="btn btn-g" style={{ width: "100%" }} onClick={google}>
               <svg
                 width="18"
@@ -423,6 +407,19 @@ export default function AuthScreen() {
                     I understand the site owner can view and manage all accounts and entries.
                   </span>{" "}
                 </label>{" "}
+                {sentTo ? (
+                  <div
+                    ref={sentRef}
+                    role="status"
+                    className="wv-sent"
+                  >
+                    <b>📩 Check your email to finish signing up</b>
+                    <span>
+                      We sent a confirmation link to <b>{sentTo}</b>. Open it, then come back and sign in.
+                      Can't find it? Look in Spam or Promotions.
+                    </span>
+                  </div>
+                ) : null}{" "}
               </>
             ) : null}{" "}
             {V.isIn ? (

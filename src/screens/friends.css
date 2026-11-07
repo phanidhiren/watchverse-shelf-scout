@@ -40,3 +40,27 @@
 .s-friends .rm,.s-friends .rm *{animation:none!important;transition:none!important}
 .s-friends .rm .sweep,.s-friends .rm .em,.s-friends .rm .pt{display:none}
 @media (prefers-reduced-motion:reduce){.s-friends, .s-friends *{animation:none!important;transition:none!important}.s-friends .sweep,.s-friends .em,.s-friends .pt{display:none}}
+/* Friend profile page */
+.s-friends .wv-ftop5{display:grid;grid-template-columns:1.25fr repeat(4,1fr);gap:14px;align-items:end}
+.s-friends .wv-fchar{position:relative;aspect-ratio:3/4.2;border-radius:14px;overflow:hidden;border:1px solid rgba(248,249,250,.1);
+  background:linear-gradient(160deg,#2a1218,#12131A 55%,#101a33);box-shadow:-8px 0 22px -14px rgba(230,57,70,.8),8px 0 22px -14px rgba(58,134,255,.8);
+  animation:friends-rise .6s cubic-bezier(.2,.8,.2,1) both}
+.s-friends .wv-fchar.one{border-color:rgba(212,175,55,.6);box-shadow:0 18px 40px -16px rgba(212,175,55,.6)}
+.s-friends .wv-fchar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.s-friends .wv-fchar-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:54px;color:rgba(248,249,250,.25)}
+.s-friends .wv-fchar-rank{position:absolute;top:8px;left:8px;z-index:2;padding:3px 8px;border-radius:999px;font-size:11px;background:rgba(10,10,15,.75);color:#D4AF37;border:1px solid rgba(212,175,55,.45)}
+.s-friends .wv-fchar-txt{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:30px 10px 10px;display:flex;flex-direction:column;gap:2px;
+  background:linear-gradient(transparent,rgba(10,10,15,.92) 45%)}
+.s-friends .wv-fchar-txt b{font-size:14px;line-height:1.2}
+.s-friends .wv-fchar-txt span{font-size:11px;color:#A8B2C1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-friends .wv-fcard{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:none;color:#F8F9FA;text-align:left;cursor:pointer;font:inherit}
+.s-friends .wv-fcard .poster{width:100%}
+.s-friends .wv-fdetail{grid-column:1/-1;padding:20px;display:flex;flex-direction:column;gap:12px;animation:friends-rise .35s ease both}
+.s-friends .wv-fscore{display:flex;flex-direction:column;align-items:center;gap:2px}
+.s-friends .wv-fscore b{font-size:26px;color:#F8F9FA}
+.s-friends .wv-finput{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid rgba(248,249,250,.14);background:#12131A;color:#F8F9FA;font:500 14px Inter,sans-serif}
+@media (max-width:760px){
+  .s-friends .wv-ftop5{grid-template-columns:repeat(5,minmax(112px,1fr));overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+  .s-friends .wv-fchar{scroll-snap-align:start}
+  .s-friends .wv-finput{flex:1 1 140px}
+}

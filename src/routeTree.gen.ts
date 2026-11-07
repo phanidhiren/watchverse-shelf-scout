@@ -14,6 +14,7 @@ import { Route as AddRouteImport } from './routes/add'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as FriendRouteImport } from './routes/friend'
 import { Route as FriendsRouteImport } from './routes/friends'
 import { Route as HallRouteImport } from './routes/hall'
 import { Route as LibraryRouteImport } from './routes/library'
@@ -45,6 +46,11 @@ const AuthRoute = AuthRouteImport.update({
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FriendRoute = FriendRouteImport.update({
+  id: '/friend',
+  path: '/friend',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FriendsRoute = FriendsRouteImport.update({
@@ -89,6 +95,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/dashboard': typeof DashboardRoute
+  '/friend': typeof FriendRoute
   '/friends': typeof FriendsRoute
   '/hall': typeof HallRoute
   '/library': typeof LibraryRoute
@@ -103,6 +110,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/dashboard': typeof DashboardRoute
+  '/friend': typeof FriendRoute
   '/friends': typeof FriendsRoute
   '/hall': typeof HallRoute
   '/library': typeof LibraryRoute
@@ -118,6 +126,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/dashboard': typeof DashboardRoute
+  '/friend': typeof FriendRoute
   '/friends': typeof FriendsRoute
   '/hall': typeof HallRoute
   '/library': typeof LibraryRoute
@@ -134,6 +143,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/dashboard'
+    | '/friend'
     | '/friends'
     | '/hall'
     | '/library'
@@ -148,6 +158,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/dashboard'
+    | '/friend'
     | '/friends'
     | '/hall'
     | '/library'
@@ -162,6 +173,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/dashboard'
+    | '/friend'
     | '/friends'
     | '/hall'
     | '/library'
@@ -177,6 +189,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   AuthRoute: typeof AuthRoute
   DashboardRoute: typeof DashboardRoute
+  FriendRoute: typeof FriendRoute
   FriendsRoute: typeof FriendsRoute
   HallRoute: typeof HallRoute
   LibraryRoute: typeof LibraryRoute
@@ -221,6 +234,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/friend': {
+      id: '/friend'
+      path: '/friend'
+      fullPath: '/friend'
+      preLoaderRoute: typeof FriendRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/friends': {
@@ -281,6 +301,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   AuthRoute: AuthRoute,
   DashboardRoute: DashboardRoute,
+  FriendRoute: FriendRoute,
   FriendsRoute: FriendsRoute,
   HallRoute: HallRoute,
   LibraryRoute: LibraryRoute,
