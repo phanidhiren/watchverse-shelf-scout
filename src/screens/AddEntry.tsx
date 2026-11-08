@@ -9,7 +9,7 @@ import { searchAniList, langName, LANG_NAMES } from "@/lib/anilist";
 import { tmdbSearch, tmdbDetails } from "@/lib/media.functions";
 import { RatingSlider } from "@/components/RatingSlider";
 import { titleKey } from "@/lib/social";
-import { animatedCharacters } from "@/lib/characters";
+import { animatedCharacters, castFor } from "@/lib/characters";
 import {
   useEntry,
   useSaveEntry,
@@ -155,6 +155,10 @@ export default function AddEntryScreen() {
   const [manual, setManual] = useState(false);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [chars, setChars] = useState<any[]>([]);
+  // Edit mode: the search box is folded until you choose to change the title.
+  const [changing, setChanging] = useState(false);
+  // Guards against an older cast lookup finishing after a newer one.
+  const castReq = useRef(0);
 
   // form fields
   const [title, setTitle] = useState("");
@@ -233,8 +237,22 @@ export default function AddEntryScreen() {
     setOpenTake(!!(e.liked_tags?.length || e.disliked_tags?.length || e.liked_text || e.disliked_text));
     setLiked(e.liked_text ?? "");
     setDisliked(e.disliked_text ?? "");
-    setFavs(getChars(e));
-    setChars(getChars(e));
+    const saved = getChars(e);
+    setFavs(saved);
+    setChars(saved);
+    // Load the full cast so you can pick more favourites while editing.
+    if (e.external_id && e.source !== "manual") {
+      const req = ++castReq.current;
+      setLoadingDetails(true);
+      castFor(e)
+        .then((cast) => {
+          if (req !== castReq.current) return;
+          const have = new Set(saved.map((c) => c.name.toLowerCase()));
+          setChars([...saved, ...cast.filter((c) => !have.has(c.name.toLowerCase()))]);
+        })
+        .catch(() => {})
+        .finally(() => req === castReq.current && setLoadingDetails(false));
+    }
     setSpoiler(e.spoiler_notes ?? "");
     setManual(true);
     setSel({ title: e.title, posterUrl: e.poster_url, meta: "Editing your entry" });
@@ -242,7 +260,7 @@ export default function AddEntryScreen() {
 
   // Search AniList (browser) + TMDB (server) together.
   useEffect(() => {
-    if (editId) return;
+    if (editId && !changing) return;
     const term = dq.trim();
     if (term.length < 2) {
       setResults([]);
@@ -279,9 +297,14 @@ export default function AddEntryScreen() {
       })
       .finally(() => !ctrl.signal.aborted && setSearching(false));
     return () => ctrl.abort();
-  }, [dq, editId]);
+  }, [dq, editId, changing]);
 
   async function pick(hit: any) {
+    const req = ++castReq.current;
+    if (editId) {
+      setChanging(false);
+      setQ("");
+    }
     setSel(hit);
     setManual(false);
     setTitle(hit.title);
@@ -289,8 +312,14 @@ export default function AddEntryScreen() {
     setPoster(hit.posterUrl);
     setBackdrop(hit.backdropUrl);
     setSource(hit.source);
+    // Re-picking the same title (e.g. to refresh the poster) keeps your favourites.
+    const kept = hit.externalId === externalId ? favs : [];
+    const withKept = (cast: any[]) => {
+      const have = new Set(kept.map((c: any) => c.name.toLowerCase()));
+      return [...kept, ...cast.filter((c: any) => !have.has(c.name.toLowerCase()))];
+    };
     setExternalId(hit.externalId);
-    setFavs([]);
+    setFavs(kept);
     if (hit.source === "anilist") {
       setCat("Anime");
       setFormat(hit.format ?? "Anime series");
@@ -301,7 +330,7 @@ export default function AddEntryScreen() {
       setGenres(hit.genres);
       setGenreOn(hit.genres);
       setMetaGenres(hit.genres);
-      setChars(hit.characters);
+      setChars(withKept(hit.characters ?? []));
       return;
     }
     // TMDB → fetch genres, language, episodes, cast/characters.
@@ -310,7 +339,7 @@ export default function AddEntryScreen() {
     setCat(isTv ? "Series" : "Movie");
     setLang(langName(hit.originalLanguage) ?? "");
     setWatchedIn("Original");
-    setChars([]);
+    setChars(kept);
     setLoadingDetails(true);
     try {
       const d = await tmdbDetails({ data: { externalId: hit.externalId } });
@@ -323,7 +352,8 @@ export default function AddEntryScreen() {
         setLang(langName(d.originalLanguage) ?? "");
         if (d.backdropUrl) setBackdrop(d.backdropUrl);
         // Animated titles: TMDB lists voice actors — use AniList character art instead.
-        setChars(d.animated ? await animatedCharacters(hit.title, d.characters) : d.characters);
+        const cast = d.animated ? await animatedCharacters(hit.title, d.characters) : d.characters;
+        if (req === castReq.current) setChars(withKept(cast));
         if (d.genres.includes("Animation") && d.originalLanguage === "ja") {
           setCat("Anime");
           setFormat(isTv ? "Anime series" : "Anime film");
@@ -332,7 +362,7 @@ export default function AddEntryScreen() {
         }
       }
     } finally {
-      setLoadingDetails(false);
+      if (req === castReq.current) setLoadingDetails(false);
     }
   }
 
@@ -816,8 +846,20 @@ export default function AddEntryScreen() {
                 gap: "14px",
               }}
             >
-              {editId ? null : (
+              {editId && !changing ? (
+                <button type="button" className="btn btn-g" onClick={() => setChanging(true)} style={{ alignSelf: "stretch" }}>
+                  ↺ Change title (search again)
+                </button>
+              ) : (
                 <>
+                  {editId ? (
+                    <span style={{ fontSize: "13px", color: "#A8B2C1", lineHeight: "1.5" }}>
+                      Pick the right title below. Your rating, status and notes stay; poster, details and cast update.{" "}
+                      <a href="#" onClick={(ev) => { ev.preventDefault(); setChanging(false); setQ(""); }} style={{ color: "#8FB6FF" }}>
+                        Cancel
+                      </a>
+                    </span>
+                  ) : null}
                   {mode === "bulk" ? (
                     <div className="fl">
                       <span>Paste a list · one title per line</span>
@@ -887,7 +929,10 @@ export default function AddEntryScreen() {
                               r.year,
                               r.source === "anilist" && r.episodes ? `${r.episodes} eps` : null,
                               r.source === "anilist" ? "AniList" : "TMDB",
-                              inLibrary(r.externalId, r.title) ? "✓ In your library" : null,
+                              (() => {
+                                const hit = inLibrary(r.externalId, r.title);
+                                return hit ? (hit.id === editId ? "✓ This entry" : "✓ In your library") : null;
+                              })(),
                             ]
                               .filter(Boolean)
                               .join(" · ")}
