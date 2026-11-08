@@ -12,6 +12,7 @@ import { useEntries, accentFor, getChars } from "@/lib/entries";
 import { useFriends, useFriendEntries, titleKey, FriendRequestBadge } from "@/lib/social";
 import { tmdbRecommendations, tmdbSearch } from "@/lib/media.functions";
 import { aniListRecommendations, searchAniList, langName } from "@/lib/anilist";
+import { useWatchProviders, WhereToWatch } from "@/components/WhereToWatch";
 import { buildProfile, pickSeeds, rankSuggestions, canonGenres, topGenresFor, MOODS } from "@/lib/suggest";
 import { RatingSlider } from "@/components/RatingSlider";
 
@@ -112,6 +113,9 @@ export default function SuggestScreen() {
     return [...all].map((s, i) => ({ s, k: i / all.length + rnd(i) })).sort((a, b) => a.k - b.k).slice(0, 12).map((x) => x.s);
   }, [recs.data, seeds, profile, exclude, rejectedGenres, f, shuffle]);
 
+  const watch = useWatchProviders(
+    useMemo(() => picks.map((p) => ({ externalId: p.externalId, title: p.title, year: p.year, kind: p.kind === "anime" ? (p.format ?? "tv") : p.kind })), [picks]),
+  );
   const langs = useMemo(() => ["Any", ...new Set(mine.map((e) => e.original_language).filter(Boolean).sort())], [mine]);
   const loved = topGenresFor(profile, 3);
 
@@ -555,6 +559,7 @@ export default function SuggestScreen() {
                           </span>
                           {s.why}
                         </p>
+                        <WhereToWatch info={watch.data === null ? null : watch.data?.[s.externalId]} loading={watch.isLoading} />
                         {seenOpen === s.externalId ? (
                           <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "auto" }}>
                             <RatingSlider compact value={seenRating} onChange={(v) => setSeenRating(v ?? 0)} label={`Your rating for ${s.title}`} />

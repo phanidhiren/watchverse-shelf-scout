@@ -410,3 +410,25 @@ div[class^="s-"]:has(> aside.side),.s-admin{min-height:100vh!important}
 .wv-sent > b{color:#7CF0A8;font-size:15px}
 .wv-sent span b{color:#F8F9FA}
 @keyframes wvPulse{0%,100%{box-shadow:0 0 0 0 rgba(46,204,113,0)}50%{box-shadow:0 0 0 6px rgba(46,204,113,.18)}}
+
+/* Where to watch */
+.wv-w2w{display:flex;flex-direction:column;gap:8px;font-size:13px;color:#C9D1DC}
+.wv-w2w-head{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border-radius:10px;border:1px solid rgba(248,249,250,.1);
+  background:rgba(248,249,250,.03);color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:40px}
+.wv-w2w-head:hover{border-color:rgba(58,134,255,.45)}
+.wv-w2w-head b{color:#F8F9FA;font-weight:600}
+.wv-w2w-head > span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wv-w2w-logos{display:flex}
+.wv-w2w-logos img,.wv-w2w-row img{width:24px;height:24px;border-radius:6px;object-fit:cover}
+.wv-w2w-logos img + img{margin-left:-6px;box-shadow:0 0 0 2px #16171F}
+.wv-w2w-caret{color:#8A93A3}
+.wv-w2w-body{display:flex;flex-direction:column;gap:10px;padding:10px 10px 4px;border-radius:12px;background:rgba(10,10,15,.45);animation:wvFade .2s ease}
+.wv-w2w-group{display:flex;flex-direction:column;gap:6px}
+.wv-w2w-label{font:400 10px 'Black Ops One',Impact,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+.wv-w2w-list{display:flex;flex-direction:column;gap:6px}
+.wv-w2w-row{display:flex;align-items:center;gap:10px}
+.wv-w2w-name{font-weight:600;color:#F8F9FA;min-width:110px}
+.wv-w2w-price{color:#A8B2C1;font-size:12px;line-height:1.4}
+.wv-w2w-price a,.wv-w2w-note a{color:#8FB6FF}
+.wv-w2w-dot{width:24px;height:24px;border-radius:6px;background:rgba(248,249,250,.1)}
+.wv-w2w-note{font-size:11px;color:#7D8696}

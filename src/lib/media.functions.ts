@@ -236,3 +236,84 @@ export const tmdbRecommendations = createServerFn({ method: "POST" })
       return { ok: false, bySeed: {} };
     }
   });
+
+// ---------- Where to watch (TMDB watch providers, data by JustWatch) ----------
+
+export type WatchOffer = {
+  type: "free" | "ads" | "flatrate" | "rent" | "buy";
+  name: string;
+  logo: string | null;
+  providerId: number;
+};
+export type WatchInfo = { link: string | null; offers: WatchOffer[] };
+
+const watchCache = new Map<string, { at: number; info: WatchInfo }>();
+const WATCH_TTL = 6 * 60 * 60 * 1000;
+
+async function resolveTmdbId(it: { externalId: string; title: string; year: number | null; kind: string }) {
+  const m = /^(movie|tv):(\d+)$/.exec(it.externalId);
+  if (m) return { kind: m[1] as "movie" | "tv", id: m[2]! };
+  // AniList titles: find the same show on TMDB by name (and year when we have it).
+  const kind: "movie" | "tv" = /movie|film/i.test(it.kind) ? "movie" : "tv";
+  const params: Record<string, string> = { query: it.title, include_adult: "false", page: "1" };
+  if (it.year) params[kind === "tv" ? "first_air_date_year" : "year"] = String(it.year);
+  let j = await tmdb(`/search/${kind}`, params);
+  if (!(j.results ?? []).length && it.year) j = await tmdb(`/search/${kind}`, { query: it.title, include_adult: "false" });
+  const hit = (j.results ?? [])[0];
+  return hit ? { kind, id: String(hit.id) } : null;
+}
+
+export const watchProviders = createServerFn({ method: "POST" })
+  .validator((d: { items: { externalId: string; title: string; year: number | null; kind: string }[]; region?: string }) => ({
+    region: /^[A-Z]{2}$/.test(String(d?.region ?? "")) ? String(d.region) : "IN",
+    items: (Array.isArray(d?.items) ? d.items : []).slice(0, 24).map((x) => ({
+      externalId: String(x?.externalId ?? "").slice(0, 40),
+      title: String(x?.title ?? "").slice(0, 200),
+      year: typeof x?.year === "number" ? x.year : null,
+      kind: String(x?.kind ?? "").slice(0, 20),
+    })),
+  }))
+  .handler(async ({ data }): Promise<{ ok: boolean; byId: Record<string, WatchInfo> }> => {
+    const byId: Record<string, WatchInfo> = {};
+    try {
+      tmdbKey();
+    } catch {
+      return { ok: false, byId };
+    }
+    await Promise.all(
+      data.items.map(async (it) => {
+        const ck = `${data.region}|${it.externalId}`;
+        const hit = watchCache.get(ck);
+        if (hit && Date.now() - hit.at < WATCH_TTL) {
+          byId[it.externalId] = hit.info;
+          return;
+        }
+        try {
+          const ref = await resolveTmdbId(it);
+          if (!ref) {
+            byId[it.externalId] = { link: null, offers: [] };
+            return;
+          }
+          const j = await tmdb(`/${ref.kind}/${ref.id}/watch/providers`);
+          const r = j.results?.[data.region] ?? {};
+          const offers: WatchOffer[] = [];
+          for (const type of ["free", "ads", "flatrate", "rent", "buy"] as const) {
+            for (const p of r[type] ?? []) {
+              offers.push({
+                type,
+                name: String(p.provider_name ?? ""),
+                logo: p.logo_path ? `${IMG}/w92${p.logo_path}` : null,
+                providerId: Number(p.provider_id),
+              });
+            }
+          }
+          const info = { link: r.link ?? null, offers };
+          watchCache.set(ck, { at: Date.now(), info });
+          byId[it.externalId] = info;
+        } catch {
+          byId[it.externalId] = { link: null, offers: [] };
+        }
+      }),
+    );
+    return { ok: true, byId };
+  });

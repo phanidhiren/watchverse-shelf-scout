@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { FriendRequestBadge } from "@/lib/social";
 import "./title.css";
 import { externalRatings } from "@/lib/media.functions";
+import { useWatchProviders, WhereToWatch } from "@/components/WhereToWatch";
 import {
   useEntry,
   useUpdateEntry,
@@ -68,6 +69,12 @@ export default function TitleDetailScreen() {
     staleTime: 1000 * 60 * 60 * 24 * 7,
     queryFn: () => externalRatings({ data: { tmdbExternalId: tmdbId } }),
   });
+
+  const watch = useWatchProviders(
+    e && e.external_id && e.source !== "manual"
+      ? [{ externalId: e.external_id, title: e.title, year: e.year, kind: e.format ?? e.category }]
+      : [],
+  );
 
   const V = { root: "wv" };
   const C = 2 * Math.PI * 42;
@@ -485,6 +492,11 @@ export default function TitleDetailScreen() {
                       <span style={{ alignSelf: "flex-end", fontSize: "11px", color: "#7D8796" }}>Ratings via OMDb</span>
                     </>
                   ) : null}
+                </section>
+              ) : null}
+              {e.external_id && e.source !== "manual" && watch.data !== null ? (
+                <section className="glass" style={{ padding: "18px 22px" }}>
+                  <WhereToWatch info={watch.data?.[e.external_id]} loading={watch.isLoading} />
                 </section>
               ) : null}
               {subs.length ? (

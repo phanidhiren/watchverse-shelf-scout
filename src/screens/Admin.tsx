@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import { useMe } from "@/lib/session";
 import { adminListUsers, adminSetSuspended, adminRemoveUser } from "@/lib/admin.functions";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./admin.css";
+import { exportEveryone, exportMember } from "@/lib/exporter";
 
 class Logic extends DCLogic {
   constructor(p) {
@@ -201,6 +202,19 @@ export default function AdminScreen() {
   const activeWeek = (usersQ.data ?? []).filter(
     (u) => u.lastSignInAt && Date.now() - new Date(u.lastSignInAt).getTime() < 7 * 864e5,
   ).length;
+  const [exporting, setExporting] = useState<string | null>(null);
+  const members = (usersQ.data ?? []).map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, joinedAt: u.joinedAt }));
+  async function runExport(key: string, job: () => Promise<number>) {
+    setExporting(key);
+    try {
+      const n = await job();
+      toast.success(`Exported ${n} entr${n === 1 ? "y" : "ies"}`);
+    } catch (e: any) {
+      toast.error("Export failed: " + (e?.message ?? "try again"));
+    } finally {
+      setExporting(null);
+    }
+  }
   const V = useDC(Logic, {
     users,
     invites,
@@ -285,6 +299,21 @@ export default function AdminScreen() {
             >
               {usersQ.isLoading ? "Loading members…" : usersQ.isError ? "Couldn't load members" : "Live data"}
             </span>{" "}
+            {members.length ? (
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                {(["json", "csv"] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    className={"btn btn-g" + (exporting === `all-${fmt}` ? " wv-busy" : "")}
+                    disabled={!!exporting}
+                    onClick={() => runExport(`all-${fmt}`, () => exportEveryone(members, fmt))}
+                    style={{ minHeight: "40px", fontSize: "14px" }}
+                  >
+                    {exporting === `all-${fmt}` ? "Exporting…" : `Export everyone · ${fmt.toUpperCase()}`}
+                  </button>
+                ))}
+              </div>
+            ) : null}{" "}
           </header>{" "}
           <section
             style={{
@@ -757,7 +786,27 @@ export default function AdminScreen() {
                   ) : null}{" "}
                 </>
               ) : null}{" "}
-              <button className="btn btn-g">Export this user's data</button>{" "}
+              {V.sel.id ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  <span className="lbl" style={{ fontSize: "10px" }}>Export {V.sel.name}'s data</span>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px" }}>
+                    {(["json", "csv"] as const).map((fmt) => {
+                      const key = `${V.sel.id}-${fmt}`;
+                      const m = members.find((x) => x.id === V.sel.id);
+                      return (
+                        <button
+                          key={fmt}
+                          className={"btn btn-g" + (exporting === key ? " wv-busy" : "")}
+                          disabled={!!exporting || !m}
+                          onClick={() => m && runExport(key, () => exportMember(m, fmt))}
+                        >
+                          {exporting === key ? "Exporting…" : fmt.toUpperCase()}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}{" "}
             </aside>{" "}
           </div>{" "}
         </div>{" "}
