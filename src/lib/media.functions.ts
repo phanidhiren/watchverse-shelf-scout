@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 /*
  * TMDB + OMDb lookups run on the server so TMDB_API_KEY / OMDB_API_KEY
@@ -39,6 +40,12 @@ export type ExternalRatings = {
 };
 
 const IMG = "https://image.tmdb.org/t/p";
+
+/** Per-season entries store "tv:84958:s2"; TMDB only knows the show id "tv:84958". */
+function baseTmdbId(id: unknown) {
+  const m = /^(movie|tv):(\d+)(?::s\d+)?$/.exec(String(id ?? ""));
+  return m ? `${m[1]}:${m[2]}` : null;
+}
 
 function tmdbKey() {
   const key = process.env["TMDB_API_KEY"];
@@ -87,7 +94,7 @@ export const tmdbSearch = createServerFn({ method: "GET" })
 
 export const tmdbDetails = createServerFn({ method: "GET" })
   .validator((d: { externalId: string }) => {
-    const m = /^(movie|tv):(\d+)$/.exec(String(d?.externalId ?? ""));
+    const m = /^(movie|tv):(\d+)$/.exec(baseTmdbId(d?.externalId) ?? "");
     if (!m) throw new Error("Bad id");
     return { kind: m[1] as "movie" | "tv", id: m[2] };
   })
@@ -134,8 +141,7 @@ export const tmdbDetails = createServerFn({ method: "GET" })
 export const externalRatings = createServerFn({ method: "GET" })
   .validator((d: { imdbId?: string | null; tmdbExternalId?: string | null }) => ({
     imdbId: d?.imdbId && /^tt\d+$/.test(d.imdbId) ? d.imdbId : null,
-    tmdbExternalId:
-      d?.tmdbExternalId && /^(movie|tv):\d+$/.test(d.tmdbExternalId) ? d.tmdbExternalId : null,
+    tmdbExternalId: baseTmdbId(d?.tmdbExternalId),
   }))
   .handler(async ({ data }): Promise<ExternalRatings | null> => {
     const omdbKey = process.env["OMDB_API_KEY"];
@@ -196,7 +202,7 @@ async function tmdbGenres() {
 /** "If you liked X…" recommendations for several TMDB seeds in one call. */
 export const tmdbRecommendations = createServerFn({ method: "POST" })
   .validator((d: { ids: string[] }) => ({
-    ids: (Array.isArray(d?.ids) ? d.ids : []).filter((x) => /^(movie|tv):\d+$/.test(String(x))).slice(0, 14),
+    ids: [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(baseTmdbId).filter((x): x is string => !!x))].slice(0, 14),
   }))
   .handler(async ({ data }): Promise<{ ok: boolean; bySeed: Record<string, RecHit[]> }> => {
     try {
@@ -251,7 +257,7 @@ const watchCache = new Map<string, { at: number; info: WatchInfo }>();
 const WATCH_TTL = 6 * 60 * 60 * 1000;
 
 async function resolveTmdbId(it: { externalId: string; title: string; year: number | null; kind: string }) {
-  const m = /^(movie|tv):(\d+)$/.exec(it.externalId);
+  const m = /^(movie|tv):(\d+)$/.exec(baseTmdbId(it.externalId) ?? "");
   if (m) return { kind: m[1] as "movie" | "tv", id: m[2]! };
   // AniList titles: find the same show on TMDB by name (and year when we have it).
   const kind: "movie" | "tv" = /movie|film/i.test(it.kind) ? "movie" : "tv";
@@ -316,4 +322,96 @@ export const watchProviders = createServerFn({ method: "POST" })
       }),
     );
     return { ok: true, byId };
+  });
+
+
+// ---------- Fill in missing posters & details for your own entries ----------
+
+const LANG_CODE: Record<string, string> = {
+  english: "en", japanese: "ja", telugu: "te", hindi: "hi", tamil: "ta", malayalam: "ml", kannada: "kn",
+  korean: "ko", chinese: "zh", spanish: "es", french: "fr", german: "de", italian: "it", portuguese: "pt",
+  russian: "ru", thai: "th", turkish: "tr",
+};
+
+/** Search TMDB for one entry: title (and any "(alt title)" in brackets), year ±1, original language, movie vs tv. */
+async function findOnTmdb(e: { title: string; year: number | null; category: string; original_language: string | null }) {
+  const kind: "movie" | "tv" = e.category === "Movie" ? "movie" : "tv";
+  const lang = e.original_language ? (LANG_CODE[e.original_language.toLowerCase()] ?? e.original_language.toLowerCase()) : null;
+  const queries = [e.title.replace(/\s*\(.*?\)\s*/g, " ").trim(), ...[...e.title.matchAll(/\(([^)]+)\)/g)].map((m) => m[1]!.trim())]
+    .filter((q) => q && !/^season\s*\d+$/i.test(q));
+  for (const q of queries) {
+    const j = await tmdb(`/search/${kind}`, { query: q, include_adult: "false" });
+    const res: any[] = j.results ?? [];
+    const yearOf = (r: any) => Number(String(r.release_date || r.first_air_date || "").slice(0, 4)) || null;
+    const score = (r: any) => {
+      let sc = Math.min(r.popularity ?? 0, 50) / 50;
+      if (lang && r.original_language === lang) sc += 3;
+      const y = yearOf(r);
+      if (e.year && y) sc += y === e.year ? 3 : Math.abs(y - e.year) === 1 ? 1.5 : -2;
+      const name = String(r.title || r.name || "").toLowerCase();
+      const orig = String(r.original_title || r.original_name || "").toLowerCase();
+      if (name === q.toLowerCase() || orig === q.toLowerCase()) sc += 1;
+      return sc;
+    };
+    const best = res.map((r) => ({ r, sc: score(r) })).sort((a, b) => b.sc - a.sc)[0];
+    // Require the language or the year to agree, so we don't attach a random poster.
+    if (best && best.sc >= 3) return { kind, id: String(best.r.id) };
+  }
+  return null;
+}
+
+export const fillMissingDetails = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: boolean; filled: string[]; notFound: string[]; reason?: string }> => {
+    try {
+      tmdbKey();
+    } catch {
+      return { ok: false, filled: [], notFound: [], reason: "TMDB_KEY_MISSING" };
+    }
+    const sb = context.supabase;
+    const { data: rows, error } = await sb
+      .from("entries")
+      .select("id, title, year, category, original_language, external_id, source, genres, runtime_minutes, total_episodes, poster_url")
+      .eq("user_id", context.userId)
+      .is("poster_url", null)
+      .neq("source", "anilist")
+      .limit(40);
+    if (error) return { ok: false, filled: [], notFound: [], reason: error.message };
+    const filled: string[] = [];
+    const notFound: string[] = [];
+    for (const e of rows ?? []) {
+      try {
+        const base = baseTmdbId(e.external_id);
+        const ref = base ? { kind: base.split(":")[0] as "movie" | "tv", id: base.split(":")[1]! } : await findOnTmdb(e);
+        if (!ref) {
+          notFound.push(e.title);
+          continue;
+        }
+        const d = await tmdb(`/${ref.kind}/${ref.id}`);
+        const date: string = d.release_date || d.first_air_date || "";
+        const patch: Record<string, unknown> = {
+          poster_url: d.poster_path ? `${IMG}/w342${d.poster_path}` : null,
+          backdrop_url: d.backdrop_path ? `${IMG}/w1280${d.backdrop_path}` : null,
+          source: "tmdb",
+        };
+        if (!e.external_id) patch["external_id"] = `${ref.kind}:${ref.id}`;
+        if (!e.year && date) patch["year"] = Number(date.slice(0, 4));
+        if (!e.genres?.length) patch["genres"] = (d.genres ?? []).map((g: any) => g.name);
+        if (!e.runtime_minutes) {
+          const rt = ref.kind === "movie" ? d.runtime : d.episode_run_time?.[0];
+          if (rt) patch["runtime_minutes"] = rt;
+        }
+        if (ref.kind === "tv" && !e.total_episodes && d.number_of_episodes) patch["total_episodes"] = d.number_of_episodes;
+        const { error: uErr } = await sb.from("entries").update(patch as never).eq("id", e.id);
+        if (uErr) {
+          // 23505: that TMDB title is already another entry of yours — keep this one as it is.
+          notFound.push(e.title);
+          continue;
+        }
+        filled.push(e.title);
+      } catch {
+        notFound.push(e.title);
+      }
+    }
+    return { ok: true, filled, notFound };
   });

@@ -11,6 +11,7 @@ import { deleteMyAccount } from "@/lib/admin.functions";
 import { FriendRequestBadge } from "@/lib/social";
 import { uploadAvatar, removeAvatar } from "@/lib/avatar";
 import { planImport, runImport } from "@/lib/importer";
+import { fillMissingDetails } from "@/lib/media.functions";
 import { usePrefs } from "@/lib/prefs";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./settings.css";
@@ -135,6 +136,26 @@ export default function SettingsScreen() {
       toast.error("That file couldn't be read. Use a WATCHVERSE JSON/CSV export or a CSV with a “title” column.");
     } finally {
       if (importInput.current) importInput.current.value = "";
+    }
+  }
+  const [filling, setFilling] = useState(false);
+  const missingPosters = entries.filter((e) => !e.poster_url && e.source !== "anilist").length;
+  async function onFill() {
+    setFilling(true);
+    try {
+      const r = await fillMissingDetails();
+      qc.invalidateQueries({ queryKey: ["entries"] });
+      if (!r.ok) toast.error(r.reason === "TMDB_KEY_MISSING" ? "TMDB isn't connected, so details can't be looked up." : "Couldn't fill details: " + r.reason);
+      else
+        toast.success(
+          `Filled ${r.filled.length} title${r.filled.length === 1 ? "" : "s"}` +
+            (r.notFound.length ? ` · couldn't match ${r.notFound.length}: ${r.notFound.slice(0, 4).join(", ")}${r.notFound.length > 4 ? "…" : ""}` : ""),
+          { duration: 9000 },
+        );
+    } catch (e: any) {
+      toast.error("Couldn't fill details: " + (e?.message ?? "try again"));
+    } finally {
+      setFilling(false);
     }
   }
   async function doImport() {
@@ -732,6 +753,16 @@ export default function SettingsScreen() {
                   Import takes a WATCHVERSE export or any CSV with a <b>title</b> column (optional: category, status,
                   rating, year, language, genres, finished). Titles already in your library are skipped.
                 </p>
+                {missingPosters ? (
+                  <button
+                    className={"btn btn-g" + (filling ? " wv-busy" : "")}
+                    style={{ alignSelf: "flex-start" }}
+                    disabled={filling}
+                    onClick={onFill}
+                  >
+                    {filling ? "Looking up posters…" : `Fill in missing posters & details (${missingPosters})`}
+                  </button>
+                ) : null}
                 {checkinsPaused ? (
                   <button
                     className="btn btn-g"
