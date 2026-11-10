@@ -415,3 +415,166 @@ export const fillMissingDetails = createServerFn({ method: "POST" })
     }
     return { ok: true, filled, notFound };
   });
+
+// ---------- Discover: well-reviewed titles for filters your library can't seed ----------
+
+export type DiscoverHit = RecHit & {
+  imdbRating: number | null;
+  imdbVotes: number | null;
+  rottenTomatoes: string | null;
+  votes: number | null;
+};
+
+const DISCOVER_LANG: Record<string, string> = {
+  English: "en", Japanese: "ja", Telugu: "te", Hindi: "hi", Tamil: "ta", Malayalam: "ml", Kannada: "kn",
+  Korean: "ko", Chinese: "zh", Spanish: "es", French: "fr", German: "de", Italian: "it", Thai: "th", Turkish: "tr",
+};
+/** Our genre words → TMDB genre names (movie and tv lists use different names). */
+const GENRE_TO_TMDB: Record<string, string[]> = {
+  Action: ["Action", "Action & Adventure"],
+  Adventure: ["Adventure", "Action & Adventure"],
+  Comedy: ["Comedy"],
+  Crime: ["Crime"],
+  Drama: ["Drama"],
+  Fantasy: ["Fantasy", "Sci-Fi & Fantasy"],
+  Horror: ["Horror"],
+  Mystery: ["Mystery"],
+  Romance: ["Romance"],
+  "Sci-Fi": ["Science Fiction", "Sci-Fi & Fantasy"],
+  Thriller: ["Thriller", "Crime"],
+  Psychological: ["Thriller", "Mystery"],
+  Supernatural: ["Fantasy", "Sci-Fi & Fantasy", "Horror"],
+  "Slice of Life": ["Drama", "Comedy"],
+  Family: ["Family"],
+  Music: ["Music"],
+  War: ["War", "War & Politics"],
+};
+
+let genreLists: { movie: Map<string, number>; tv: Map<string, number> } | null = null;
+async function tmdbGenreIds() {
+  if (genreLists) return genreLists;
+  const [m, t] = await Promise.all([tmdb("/genre/movie/list"), tmdb("/genre/tv/list")]);
+  genreLists = {
+    movie: new Map((m.genres ?? []).map((g: any) => [g.name, g.id])),
+    tv: new Map((t.genres ?? []).map((g: any) => [g.name, g.id])),
+  };
+  return genreLists;
+}
+
+const omdbCache = new Map<string, { at: number; v: { r: number | null; v: number | null; rt: string | null } }>();
+async function imdbFor(kind: "movie" | "tv", id: number) {
+  const key = process.env["OMDB_API_KEY"];
+  if (!key) return null;
+  const ck = `${kind}:${id}`;
+  const c = omdbCache.get(ck);
+  if (c && Date.now() - c.at < 24 * 3600e3) return c.v;
+  try {
+    const ext = await tmdb(`/${kind}/${id}/external_ids`);
+    if (!ext.imdb_id) return null;
+    const url = new URL("https://www.omdbapi.com/");
+    url.searchParams.set("i", ext.imdb_id);
+    url.searchParams.set("apikey", key);
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const j = await res.json();
+    if (j.Response === "False") return null;
+    const v = {
+      r: j.imdbRating && j.imdbRating !== "N/A" ? Number(j.imdbRating) : null,
+      v: j.imdbVotes && j.imdbVotes !== "N/A" ? Number(String(j.imdbVotes).replace(/,/g, "")) : null,
+      rt: (j.Ratings ?? []).find((r: any) => r.Source === "Rotten Tomatoes")?.Value ?? null,
+    };
+    omdbCache.set(ck, { at: Date.now(), v });
+    return v;
+  } catch {
+    return null;
+  }
+}
+
+export const discoverTitles = createServerFn({ method: "POST" })
+  .validator((d: { cat: string; lang: string; genre: string; moodGenres: string[]; length: string }) => ({
+    cat: String(d?.cat ?? "Any"),
+    lang: String(d?.lang ?? "Any"),
+    genre: String(d?.genre ?? "Any"),
+    moodGenres: (Array.isArray(d?.moodGenres) ? d.moodGenres : []).map(String).slice(0, 8),
+    length: String(d?.length ?? "Any"),
+  }))
+  .handler(async ({ data }): Promise<{ ok: boolean; hits: DiscoverHit[] }> => {
+    try {
+      tmdbKey();
+    } catch {
+      return { ok: false, hits: [] };
+    }
+    try {
+      const ids = await tmdbGenreIds();
+      const names = await tmdbGenres();
+      let kinds: ("movie" | "tv")[] =
+        data.cat === "Movie" ? ["movie"] : data.cat === "Series" ? ["tv"] : ["movie", "tv"];
+      if (data.length === "Movie") kinds = kinds.filter((k) => k === "movie");
+      if (data.length === "Short series" || data.length === "Long series") kinds = kinds.filter((k) => k === "tv");
+      const langCode = data.cat === "Anime" ? "ja" : data.lang !== "Any" ? (DISCOVER_LANG[data.lang] ?? null) : null;
+      const out: DiscoverHit[] = [];
+      for (const kind of kinds) {
+        const map = ids[kind];
+        const toIds = (g: string) => (GENRE_TO_TMDB[g] ?? [g]).map((n) => map.get(n)).filter(Boolean) as number[];
+        const params: Record<string, string> = {
+          sort_by: "vote_average.desc",
+          include_adult: "false",
+          "vote_count.gte": langCode && langCode !== "en" ? "40" : "400",
+          page: "1",
+        };
+        if (langCode) params["with_original_language"] = langCode;
+        const and: string[] = [];
+        if (data.genre !== "Any") {
+          const g = toIds(data.genre);
+          if (!g.length) continue; // genre doesn't exist on TMDB for this kind
+          and.push(g.join("|"));
+        }
+        if (data.moodGenres.length) and.push([...new Set(data.moodGenres.flatMap(toIds))].join("|"));
+        const anim = map.get("Animation");
+        if (data.cat === "Anime" && anim) and.push(String(anim));
+        if (and.length) params["with_genres"] = and.join(",");
+        if ((data.cat === "Movie" || data.cat === "Series") && anim && langCode !== "ja") params["without_genres"] = String(anim);
+        const [p1, p2] = await Promise.all([tmdb(`/discover/${kind}`, params), tmdb(`/discover/${kind}`, { ...params, page: "2" })]);
+        for (const r of [...(p1.results ?? []), ...(p2.results ?? [])]) {
+          const date: string = r.release_date || r.first_air_date || "";
+          out.push({
+            source: "tmdb",
+            externalId: `${kind}:${r.id}`,
+            title: r.title || r.name || "Untitled",
+            year: date ? Number(date.slice(0, 4)) : null,
+            kind,
+            format: kind === "tv" ? "TV series" : "Film",
+            posterUrl: r.poster_path ? `${IMG}/w342${r.poster_path}` : null,
+            backdropUrl: r.backdrop_path ? `${IMG}/w1280${r.backdrop_path}` : null,
+            genres: (r.genre_ids ?? []).map((g: number) => names.get(g)).filter(Boolean),
+            originalLanguage: r.original_language ?? null,
+            episodes: null,
+            runtime: null,
+            quality: typeof r.vote_average === "number" ? r.vote_average : null,
+            votes: r.vote_count ?? null,
+            imdbRating: null,
+            imdbVotes: null,
+            rottenTomatoes: null,
+          });
+        }
+      }
+      // Bayesian-ish sort so a 9.0 from 40 votes doesn't beat an 8.4 from 20k votes.
+      const weighted = (h: DiscoverHit) => ((h.quality ?? 0) * (h.votes ?? 0) + 6.8 * 300) / ((h.votes ?? 0) + 300);
+      out.sort((a, b) => weighted(b) - weighted(a));
+      const top = out.slice(0, 24);
+      await Promise.all(
+        top.slice(0, 16).map(async (h) => {
+          const [k, id] = h.externalId.split(":") as ["movie" | "tv", string];
+          const im = await imdbFor(k, Number(id));
+          if (im) {
+            h.imdbRating = im.r;
+            h.imdbVotes = im.v;
+            h.rottenTomatoes = im.rt;
+          }
+        }),
+      );
+      return { ok: true, hits: top };
+    } catch {
+      return { ok: false, hits: [] };
+    }
+  });

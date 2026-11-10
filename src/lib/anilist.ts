@@ -177,3 +177,70 @@ export async function aniListRecommendations(ids: number[]) {
   });
   return out;
 }
+
+/* ---------- Discover: top-rated anime for a genre / mood / length (no seeds needed) ---------- */
+
+/** Adult titles with these tags are never shown. Content sexualising minors is excluded outright. */
+const MINOR_TAGS = ["loli", "lolicon", "shota", "shotacon", "primarily child cast", "primarily teen cast", "school", "kids", "elementary school", "middle school", "high school", "school club"];
+const MINOR_TAGS_SOFT = ["loli", "lolicon", "shota", "shotacon", "primarily child cast"];
+
+export const ANILIST_ONLY_GENRES = ["Ecchi", "Hentai", "Mecha", "Mahou Shoujo"];
+
+export async function discoverAniList(opts: { genre: string; moodGenres: string[]; length: string }) {
+  const adult = opts.genre === "Hentai";
+  const anilistGenres = new Set([
+    "Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Hentai", "Horror", "Mahou Shoujo", "Mecha",
+    "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
+  ]);
+  const vars: Record<string, unknown> = {
+    adult,
+    pop: adult ? 400 : 4000,
+  };
+  if (opts.genre !== "Any") {
+    if (!anilistGenres.has(opts.genre)) return [];
+    if (!adult) vars["genre"] = opts.genre;
+  }
+  const mood = opts.moodGenres.filter((g) => anilistGenres.has(g));
+  if (mood.length) vars["genreIn"] = mood;
+  if (opts.length === "Movie") vars["fmt"] = ["MOVIE"];
+  if (opts.length === "Short series") vars["epsLt"] = 14;
+  if (opts.length === "Long series") vars["epsGt"] = 24;
+  const query = `query($adult:Boolean,$genre:String,$genreIn:[String],$fmt:[MediaFormat],$epsLt:Int,$epsGt:Int,$pop:Int){
+    Page(perPage: 50){ media(type: ANIME, isAdult: $adult, genre: $genre, genre_in: $genreIn, format_in: $fmt,
+      episodes_lesser: $epsLt, episodes_greater: $epsGt, popularity_greater: $pop,
+      sort: [SCORE_DESC, POPULARITY_DESC]) {
+      id isAdult title { romaji english } format episodes duration genres seasonYear averageScore popularity countryOfOrigin
+      coverImage { large } bannerImage tags { name }
+    } } }`;
+  const res = await fetch("https://graphql.anilist.co", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query, variables: vars }),
+  });
+  if (!res.ok) throw new Error(`AniList ${res.status}`);
+  const json = await res.json();
+  const block = new Set(adult ? MINOR_TAGS : MINOR_TAGS_SOFT);
+  return ((json?.data?.Page?.media ?? []) as any[])
+    .filter((m) => !(m.tags ?? []).some((t: any) => block.has(String(t.name).toLowerCase())))
+    .filter((m) => (adult ? m.isAdult : !m.isAdult))
+    .filter((m) => !adult || !/shishunki|loli|shota|\bjk\b|joshi ?kousei|chuugaku|shougaku|youjo|imouto/i.test(`${m.title?.romaji ?? ""} ${m.title?.english ?? ""}`))
+    .map((m) => ({
+      source: "anilist" as const,
+      externalId: `anilist:${m.id}`,
+      title: m.title?.english || m.title?.romaji || "Untitled",
+      year: m.seasonYear ?? null,
+      kind: "anime" as const,
+      format: FORMAT[m.format] ?? m.format ?? null,
+      posterUrl: m.coverImage?.large ?? null,
+      backdropUrl: m.bannerImage ?? null,
+      genres: m.genres ?? [],
+      originalLanguage: COUNTRY_LANG[m.countryOfOrigin] ?? "Japanese",
+      episodes: m.episodes ?? null,
+      runtime: m.duration ?? null,
+      quality: typeof m.averageScore === "number" ? m.averageScore / 10 : null,
+      votes: m.popularity ?? null,
+      imdbRating: null,
+      imdbVotes: null,
+      rottenTomatoes: null,
+    }));
+}

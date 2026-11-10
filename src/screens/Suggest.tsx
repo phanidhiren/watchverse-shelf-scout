@@ -10,16 +10,17 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/lib/session";
 import { useEntries, accentFor, getChars } from "@/lib/entries";
 import { useFriends, useFriendEntries, titleKey, FriendRequestBadge } from "@/lib/social";
-import { tmdbRecommendations, tmdbSearch } from "@/lib/media.functions";
-import { aniListRecommendations, searchAniList, langName } from "@/lib/anilist";
+import { tmdbRecommendations, tmdbSearch, discoverTitles, fillMissingDetails } from "@/lib/media.functions";
+import { aniListRecommendations, searchAniList, langName, discoverAniList, ANILIST_ONLY_GENRES } from "@/lib/anilist";
 import { useWatchProviders, WhereToWatch } from "@/components/WhereToWatch";
-import { buildProfile, pickSeeds, rankSuggestions, canonGenres, topGenresFor, MOODS } from "@/lib/suggest";
+import { buildProfile, pickSeeds, rankSuggestions, rankDiscover, canonGenres, topGenresFor, MOODS } from "@/lib/suggest";
 import { RatingSlider } from "@/components/RatingSlider";
 
 const CATS = ["Any", "Anime", "Series", "Movie"];
 const MOOD_OPTS = ["Any", ...Object.keys(MOODS)];
 const LENGTHS = ["Any", "Movie", "Short series", "Long series"];
-const GENRES = ["Action", "Adventure", "Comedy", "Crime", "Drama", "Fantasy", "Horror", "Mystery", "Psychological", "Romance", "Sci-Fi", "Thriller", "Supernatural", "Slice of Life", "Sports"];
+const GENRES = ["Action", "Adventure", "Comedy", "Crime", "Drama", "Fantasy", "Horror", "Mystery", "Psychological", "Romance", "Sci-Fi", "Thriller", "Supernatural", "Slice of Life", "Sports", "Mecha", "Ecchi"];
+const ADULT_GENRES = ["Hentai"];
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 function useFeedback() {
@@ -113,8 +114,49 @@ export default function SuggestScreen() {
     return [...all].map((s, i) => ({ s, k: i / all.length + rnd(i) })).sort((a, b) => a.k - b.k).slice(0, 12).map((x) => x.s);
   }, [recs.data, seeds, profile, exclude, rejectedGenres, f, shuffle]);
 
+  // When your library can't seed enough picks for these filters, fill up with top-rated titles
+  // (TMDB/AniList scores + IMDb ratings), still ranked against your taste.
+  const needDiscover = !loadingMine && !anchor && !!recs && !recs.isLoading && picks.length < 6;
+  const disc = useQuery({
+    queryKey: ["discover", f],
+    enabled: needDiscover,
+    staleTime: 1000 * 60 * 30,
+    queryFn: async () => {
+      const moodGenres = f.mood !== "Any" ? MOODS[f.mood] ?? [] : [];
+      const aniOnly = ANILIST_ONLY_GENRES.includes(f.genre) || ADULT_GENRES.includes(f.genre);
+      const wantAni = (f.cat === "Any" || f.cat === "Anime") && (f.lang === "Any" || f.lang === "Japanese");
+      const [a, b] = await Promise.allSettled([
+        aniOnly ? Promise.resolve({ ok: true, hits: [] }) : discoverTitles({ data: { cat: f.cat, lang: f.lang, genre: f.genre, moodGenres, length: f.length } }),
+        wantAni ? discoverAniList({ genre: f.genre, moodGenres, length: f.length }) : Promise.resolve([]),
+      ]);
+      return [...(a.status === "fulfilled" ? a.value.hits : []), ...(b.status === "fulfilled" ? b.value : [])];
+    },
+  });
+  const extra = useMemo(() => {
+    if (!needDiscover || !disc.data) return [];
+    const ex = new Set([...exclude, ...picks.map((p) => p.externalId)]);
+    return rankDiscover({ hits: disc.data, profile, exclude: ex, rejectedGenres, filters: f, limit: 12 - picks.length }).map((x) => ({ ...x, discovered: true }));
+  }, [needDiscover, disc.data, exclude, picks, profile, rejectedGenres, f]);
+  const shown = useMemo(() => [...picks, ...extra], [picks, extra]);
+
+  const missingPosters = mine.filter((e) => !e.poster_url && e.source !== "anilist").length;
+  const [filling, setFilling] = useState(false);
+  async function onFill() {
+    setFilling(true);
+    try {
+      const r = await fillMissingDetails();
+      qc.invalidateQueries({ queryKey: ["entries"] });
+      if (!r.ok) toast.error("Couldn't look up posters right now.");
+      else toast.success(`Filled ${r.filled.length}` + (r.notFound.length ? ` · couldn't match: ${r.notFound.slice(0, 4).join(", ")}${r.notFound.length > 4 ? "…" : ""}` : ""), { duration: 9000 });
+    } catch (e) {
+      toast.error("Couldn't fill details: " + (e?.message ?? "try again"));
+    } finally {
+      setFilling(false);
+    }
+  }
+
   const watch = useWatchProviders(
-    useMemo(() => picks.map((p) => ({ externalId: p.externalId, title: p.title, year: p.year, kind: p.kind === "anime" ? (p.format ?? "tv") : p.kind })), [picks]),
+    useMemo(() => shown.map((p) => ({ externalId: p.externalId, title: p.title, year: p.year, kind: p.kind === "anime" ? (p.format ?? "tv") : p.kind })), [shown]),
   );
   const langs = useMemo(() => ["Any", ...new Set(mine.map((e) => e.original_language).filter(Boolean).sort())], [mine]);
   const loved = topGenresFor(profile, 3);
@@ -433,6 +475,16 @@ export default function SuggestScreen() {
               </select>
             </label>
           </header>
+          {missingPosters ? (
+            <div className="glass" style={{ padding: "12px 16px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}>
+              <span style={{ fontSize: "14px", color: "#C9D1DC" }}>
+                {missingPosters} title{missingPosters === 1 ? "" : "s"} in your library {missingPosters === 1 ? "has" : "have"} no poster or genres yet — filling them in makes these picks smarter.
+              </span>
+              <button className={"btn btn-g" + (filling ? " wv-busy" : "")} disabled={filling} onClick={onFill} style={{ minHeight: "40px", fontSize: "14px" }}>
+                {filling ? "Looking up…" : "Fill in missing posters & details"}
+              </button>
+            </div>
+          ) : null}
           {friend && friend.visibility !== "friends" ? (
             <p style={{ margin: "0", fontSize: "13px", color: "#E9E2C6" }}>
               {friend.name}'s library is private, so these picks only use your taste.
@@ -464,6 +516,11 @@ export default function SuggestScreen() {
                   {GENRES.map((o) => (
                     <option key={o}>{o}</option>
                   ))}
+                  <optgroup label="18+ (anime)">
+                    {ADULT_GENRES.map((o) => (
+                      <option key={o}>{o}</option>
+                    ))}
+                  </optgroup>
                 </select>
               </label>
               {group("Mood", "mood", MOOD_OPTS, true)}
@@ -519,7 +576,10 @@ export default function SuggestScreen() {
                   </Link>
                 </div>
               ) : null}
-              {!loading && ratedCount > 0 && picks.length === 0 ? (
+              {!loading && needDiscover && disc.isFetching && picks.length === 0
+                ? [0, 1, 2].map((k) => <div key={"d" + k} className="wv-skel" style={{ height: "200px" }}></div>)
+                : null}
+              {!loading && ratedCount > 0 && shown.length === 0 && !disc.isFetching ? (
                 <div className="wv-empty" style={{ gridColumn: "1 / -1" }}>
                   <span>No picks match these filters. Try loosening one (e.g. Length or Mood).</span>
                   <button className="btn btn-g" onClick={() => setF({ cat: "Any", lang: "Any", genre: "Any", mood: "Any", length: "Any" })}>
@@ -528,7 +588,7 @@ export default function SuggestScreen() {
                 </div>
               ) : null}
               {!loading
-                ? picks.map((s, k) => (
+                ? shown.map((s, k) => (
                     <article key={s.externalId} className="glass scard st" style={{ animationDelay: (k * 0.05).toFixed(2) + "s" }}>
                       <div
                         className="poster"
@@ -554,8 +614,8 @@ export default function SuggestScreen() {
                             .join(" · ")}
                         </span>
                         <p style={{ margin: "0", fontSize: "14px", lineHeight: "1.5", color: "#E1E6EE" }}>
-                          <span className="lbl" style={{ fontSize: "9px", color: "#E63946" }}>
-                            Why you'll like it ·{" "}
+                          <span className="lbl" style={{ fontSize: "9px", color: s.discovered ? "#D4AF37" : "#E63946" }}>
+                            {s.discovered ? "Top-rated · reviews & IMDb" : "Why you'll like it"} ·{" "}
                           </span>
                           {s.why}
                         </p>

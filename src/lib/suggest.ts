@@ -216,3 +216,61 @@ export function rankSuggestions({
     match: Math.round(72 + 25 * ((s.score - worst) / Math.max(0.0001, best - worst))),
   }));
 }
+
+/* ---------- Fallback: rank well-reviewed "discover" titles against your taste ---------- */
+
+type Discovered = RecHit & { imdbRating?: number | null; imdbVotes?: number | null; rottenTomatoes?: string | null; votes?: number | null };
+
+const fmtVotes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+
+export function rankDiscover({
+  hits,
+  profile,
+  exclude,
+  rejectedGenres,
+  filters,
+  limit = 12,
+}: {
+  hits: Discovered[];
+  profile: Profile;
+  exclude: Set<string>;
+  rejectedGenres: Map<string, number>;
+  filters: Filters;
+  limit?: number;
+}): Suggestion[] {
+  const seen = new Set<string>();
+  const out: Suggestion[] = [];
+  for (const h of hits) {
+    if (seen.has(h.externalId)) continue;
+    seen.add(h.externalId);
+    if (exclude.has(h.externalId) || exclude.has(titleKey({ external_id: null, title: h.title }))) continue;
+    const category = categoryOf(h);
+    // Discover already applied the genre/length filters at the source; keep category + language strict.
+    if (filters.cat !== "Any" && category !== filters.cat) continue;
+    const lang = h.source === "tmdb" ? langName(h.originalLanguage) : h.originalLanguage;
+    if (filters.lang !== "Any" && lang !== filters.lang) continue;
+    const gs = canonGenres(h.genres);
+    const gAff = gs.length ? gs.reduce((a, g) => a + (profile.genre.get(g) ?? 0), 0) / gs.length : 0;
+    const lAff = lang ? (profile.lang.get(lang) ?? 0) : 0;
+    const critic = h.imdbRating ?? h.quality ?? 6.5;
+    const rej = gs.reduce((a, g) => a + Math.min(3, rejectedGenres.get(g) ?? 0), 0) * 0.12;
+    const score = (critic - 6.5) * 0.6 + 0.8 * gAff + 0.3 * lAff - rej;
+    const proof = h.imdbRating
+      ? `IMDb ${h.imdbRating.toFixed(1)}${h.imdbVotes ? ` from ${fmtVotes(h.imdbVotes)} votes` : ""}${h.rottenTomatoes ? `, ${h.rottenTomatoes} on Rotten Tomatoes` : ""}`
+      : h.quality
+        ? `${h.quality.toFixed(1)}/10 from ${h.source === "anilist" ? "AniList fans" : `${fmtVotes(h.votes ?? 0)} TMDB reviewers`}`
+        : "well reviewed";
+    const liked = gs.filter((g) => (profile.genre.get(g) ?? 0) > 0.15).slice(0, 2);
+    const why =
+      `Top-rated pick (${proof}).` +
+      (liked.length ? ` It's ${liked.join(" and ")}, which you rate highly.` : " Nothing like it in your library yet — a fresh one to try.");
+    out.push({ ...h, score, match: 0, why, seeds: [], category });
+  }
+  out.sort((a, b) => b.score - a.score);
+  const best = out[0]?.score ?? 1;
+  const worst = out[Math.min(out.length, limit) - 1]?.score ?? 0;
+  return out.slice(0, limit).map((s) => ({
+    ...s,
+    match: Math.round(65 + 25 * ((s.score - worst) / Math.max(0.0001, best - worst))),
+  }));
+}
