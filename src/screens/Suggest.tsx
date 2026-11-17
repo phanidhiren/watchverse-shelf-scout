@@ -13,6 +13,8 @@ import { useFriends, useFriendEntries, titleKey, FriendRequestBadge } from "@/li
 import { tmdbRecommendations, tmdbSearch, discoverTitles, fillMissingDetails } from "@/lib/media.functions";
 import { aniListRecommendations, searchAniList, langName, discoverAniList, ANILIST_ONLY_GENRES } from "@/lib/anilist";
 import { useWatchProviders, WhereToWatch } from "@/components/WhereToWatch";
+import { MY_APPS, onMyApps } from "@/lib/ottPrices";
+import { usePrefs } from "@/lib/prefs";
 import { buildProfile, pickSeeds, rankSuggestions, rankDiscover, canonGenres, topGenresFor, MOODS } from "@/lib/suggest";
 import { RatingSlider } from "@/components/RatingSlider";
 
@@ -160,6 +162,19 @@ export default function SuggestScreen() {
   const watch = useWatchProviders(
     useMemo(() => shown.map((p) => ({ externalId: p.externalId, title: p.title, year: p.year, kind: p.kind === "anime" ? (p.format ?? "tv") : p.kind })), [shown]),
   );
+
+  // "My apps": put titles on the services you pay for first (or show only those).
+  const { prefs, save: savePrefs } = usePrefs();
+  const myApps = prefs.myApps ?? [];
+  const appsOnly = !!prefs.myAppsOnly && myApps.length > 0;
+  const toggleApp = (k) =>
+    savePrefs.mutate({ myApps: myApps.includes(k) ? myApps.filter((x) => x !== k) : [...myApps, k] });
+  const display = useMemo(() => {
+    const tagged = shown.map((s) => ({ ...s, onApps: onMyApps(watch.data?.[s.externalId]?.offers, myApps) }));
+    if (!myApps.length || !watch.data) return tagged;
+    const yes = tagged.filter((s) => s.onApps.length);
+    return appsOnly ? yes : [...yes, ...tagged.filter((s) => !s.onApps.length)];
+  }, [shown, watch.data, myApps, appsOnly]);
   const langs = useMemo(() => ["Any", ...new Set(mine.map((e) => e.original_language).filter(Boolean).sort())], [mine]);
   const loved = topGenresFor(profile, 3);
 
@@ -532,6 +547,26 @@ export default function SuggestScreen() {
               </label>
               {group("Mood", "mood", MOOD_OPTS, true)}
               {group("Length", "length", LENGTHS, false)}
+              <div className="fl">
+                <span className="lbl" style={{ fontSize: "10px" }}>
+                  My apps
+                </span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {MY_APPS.map((a) => (
+                    <button key={a.key} type="button" className={chip(myApps.includes(a.key), true)} aria-pressed={String(myApps.includes(a.key))} onClick={() => toggleApp(a.key)} style={{ minHeight: "34px", fontSize: "13px", padding: "0 12px" }}>
+                      {a.label}
+                    </button>
+                  ))}
+                </div>
+                {myApps.length ? (
+                  <label style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "13px", fontWeight: 400, color: "#C9D1DC" }}>
+                    <input type="checkbox" checked={!!prefs.myAppsOnly} onChange={(e) => savePrefs.mutate({ myAppsOnly: e.target.checked })} />
+                    Only show what's on my apps
+                  </label>
+                ) : (
+                  <span style={{ fontSize: "12px", color: "#7D8696", fontWeight: 400 }}>Tick what you subscribe to — those picks come first.</span>
+                )}
+              </div>
               <form className="fl" onSubmit={anchorOn}>
                 <span className="lbl" style={{ fontSize: "10px" }}>
                   Search
@@ -599,6 +634,12 @@ export default function SuggestScreen() {
               {!loading && needDiscover && disc.isFetching && picks.length === 0
                 ? [0, 1, 2].map((k) => <div key={"d" + k} className="wv-skel" style={{ height: "200px" }}></div>)
                 : null}
+              {!loading && appsOnly && shown.length > 0 && display.length === 0 && !watch.isLoading ? (
+                <div className="wv-empty" style={{ gridColumn: "1 / -1" }}>
+                  <span>None of these picks are on your apps right now.</span>
+                  <button className="btn btn-g" onClick={() => savePrefs.mutate({ myAppsOnly: false })}>Show all picks</button>
+                </div>
+              ) : null}
               {!loading && ratedCount > 0 && shown.length === 0 && !disc.isFetching ? (
                 <div className="wv-empty" style={{ gridColumn: "1 / -1" }}>
                   <span>No picks match these filters. Try loosening one (e.g. Length or Mood).</span>
@@ -608,7 +649,7 @@ export default function SuggestScreen() {
                 </div>
               ) : null}
               {!loading
-                ? shown.map((s, k) => (
+                ? display.map((s, k) => (
                     <article key={s.externalId} className="glass scard st" style={{ animationDelay: (k * 0.05).toFixed(2) + "s" }}>
                       <div
                         className="poster"
@@ -639,6 +680,11 @@ export default function SuggestScreen() {
                           </span>
                           {s.why}
                         </p>
+                        {s.onApps?.length ? (
+                          <span className="badge" style={{ alignSelf: "flex-start", background: "rgba(46,204,113,.14)", color: "#7CF0A8", padding: "5px 9px" }}>
+                            ✓ On your {s.onApps.join(" & ")}
+                          </span>
+                        ) : null}
                         <WhereToWatch info={watch.data === null ? null : watch.data?.[s.externalId]} loading={watch.isLoading} />
                         {seenOpen === s.externalId ? (
                           <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "auto" }}>

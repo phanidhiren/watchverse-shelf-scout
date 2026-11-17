@@ -83,3 +83,29 @@ export function serviceKey(name: string) {
     .replace(/\s+(amazon\s+)?channel$/, "")
     .trim();
 }
+
+/** Services you can tick under "My apps" on Suggest. */
+export const MY_APPS: { key: string; label: string; match: RegExp }[] = [
+  { key: "netflix", label: "Netflix", match: /netflix/i },
+  { key: "prime", label: "Prime Video", match: /amazon prime video|prime video/i },
+  { key: "hotstar", label: "JioHotstar", match: /hotstar|jiocinema|jio cinema/i },
+  { key: "crunchyroll", label: "Crunchyroll", match: /crunchyroll/i },
+  { key: "sonyliv", label: "Sony LIV", match: /sony ?liv/i },
+  { key: "zee5", label: "ZEE5", match: /zee ?5/i },
+  { key: "aha", label: "Aha", match: /^aha/i },
+  { key: "sunnxt", label: "Sun NXT", match: /sun ?nxt/i },
+  { key: "apple", label: "Apple TV", match: /apple tv/i },
+  { key: "youtube", label: "YouTube (free)", match: /youtube/i },
+];
+
+/** Which of your apps carry this title for free or in the subscription (not rent/buy). */
+export function onMyApps(offers: { type: string; name: string }[] | undefined, mine: string[]) {
+  if (!offers?.length || !mine.length) return [];
+  const apps = MY_APPS.filter((a) => mine.includes(a.key));
+  const hits = new Set<string>();
+  for (const o of offers) {
+    if (o.type === "rent" || o.type === "buy") continue;
+    for (const a of apps) if (a.match.test(o.name)) hits.add(a.label);
+  }
+  return [...hits];
+}
