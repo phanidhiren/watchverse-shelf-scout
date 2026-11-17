@@ -827,3 +827,190 @@ export const refreshImdbRatings = createServerFn({ method: "POST" })
       .is("imdb_checked_at", null);
     return { ok: true, done, remaining: count ?? 0 };
   });
+
+// ---------- AI (Lovable AI gateway): ask in your own words, AI-written reasons ----------
+
+const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
+const AI_MODELS = ["google/gemini-3-flash-preview", "google/gemini-2.5-flash"];
+
+async function askAI(system: string, user: string): Promise<{ ok: true; text: string } | { ok: false; reason: string }> {
+  const key = process.env["LOVABLE_API_KEY"];
+  if (!key) return { ok: false, reason: "AI_NOT_ENABLED" };
+  for (const model of AI_MODELS) {
+    const res = await fetch(AI_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+      }),
+    });
+    if (res.status === 429) return { ok: false, reason: "RATE_LIMIT" };
+    if (res.status === 402) return { ok: false, reason: "NO_CREDITS" };
+    if (res.status === 400 || res.status === 404) continue; // model name not available — try the next one
+    if (!res.ok) return { ok: false, reason: `AI_ERROR_${res.status}` };
+    const j = await res.json();
+    const text = j?.choices?.[0]?.message?.content;
+    if (typeof text === "string" && text.trim()) return { ok: true, text };
+    return { ok: false, reason: "AI_EMPTY" };
+  }
+  return { ok: false, reason: "AI_MODEL_UNAVAILABLE" };
+}
+
+function parseJson(text: string) {
+  const t = text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+  const a = t.indexOf("{");
+  const b = t.lastIndexOf("}");
+  return JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t);
+}
+
+export type Taste = {
+  loved: string[]; // "Death Note (Anime, 10)"
+  disliked: string[];
+  genres: string[];
+  languages: string[];
+  likedTags: string[];
+  dislikedTags: string[];
+  library: string[]; // titles to never suggest
+};
+
+const SAFE_RULES =
+  "Only suggest real, released titles that exist on TMDB. Never suggest anything already in the user's library. " +
+  "Never suggest titles that sexualise minors. Do not reveal plot twists or endings in reasons — keep them spoiler-free. " +
+  "Keep each reason to one or two short, specific sentences that link the pick to the user's own favourites.";
+
+export const aiSuggest = createServerFn({ method: "POST" })
+  .validator((d: { prompt: string; taste: Taste }) => ({
+    prompt: String(d?.prompt ?? "").slice(0, 300),
+    taste: {
+      loved: (d?.taste?.loved ?? []).slice(0, 20).map(String),
+      disliked: (d?.taste?.disliked ?? []).slice(0, 8).map(String),
+      genres: (d?.taste?.genres ?? []).slice(0, 8).map(String),
+      languages: (d?.taste?.languages ?? []).slice(0, 6).map(String),
+      likedTags: (d?.taste?.likedTags ?? []).slice(0, 8).map(String),
+      dislikedTags: (d?.taste?.dislikedTags ?? []).slice(0, 6).map(String),
+      library: (d?.taste?.library ?? []).slice(0, 300).map((x) => String(x).slice(0, 80)),
+    },
+  }))
+  .handler(async ({ data }): Promise<{ ok: boolean; understood?: string; hits: (RecHit & { why: string })[]; reason?: string }> => {
+    if (!data.prompt.trim()) return { ok: false, hits: [], reason: "EMPTY" };
+    const t = data.taste;
+    const system =
+      "You are WATCHVERSE's movie, series and anime recommender. Read the user's request and their taste, then pick 8 titles. " +
+      SAFE_RULES +
+      ' Reply with JSON only, no markdown: {"understood": "<one short line restating what they asked for>", ' +
+      '"picks": [{"title": "<official English title>", "year": <first release year>, "type": "movie" | "tv" | "anime", "reason": "<why it fits them>"}]}';
+    const user =
+      `Request: ${data.prompt}\n\n` +
+      `Their favourites: ${t.loved.join("; ") || "none yet"}\n` +
+      `Rated low: ${t.disliked.join("; ") || "none"}\n` +
+      `Genres they rate highest: ${t.genres.join(", ") || "unknown"}\n` +
+      `Languages they watch: ${t.languages.join(", ") || "any"}\n` +
+      `Often like: ${t.likedTags.join(", ") || "-"} · Often dislike: ${t.dislikedTags.join(", ") || "-"}\n` +
+      `Already in their library (do not suggest): ${t.library.join(" | ")}`;
+    const ai = await askAI(system, user);
+    if (!ai.ok) return { ok: false, hits: [], reason: ai.reason };
+    let parsed: any;
+    try {
+      parsed = parseJson(ai.text);
+    } catch {
+      return { ok: false, hits: [], reason: "AI_BAD_JSON" };
+    }
+    const picks: any[] = Array.isArray(parsed?.picks) ? parsed.picks.slice(0, 10) : [];
+    const lib = new Set(t.library.map((x) => normTitle(x)));
+    let names: Map<number, string> | null = null;
+    try {
+      tmdbKey();
+      names = await tmdbGenres();
+    } catch {}
+    const hits = (
+      await Promise.all(
+        picks.map(async (p): Promise<(RecHit & { why: string }) | null> => {
+          const title = String(p?.title ?? "").trim();
+          if (!title || lib.has(normTitle(title))) return null;
+          const kind: "movie" | "tv" = p?.type === "movie" ? "movie" : "tv";
+          const year = Number(p?.year) || null;
+          const why = String(p?.reason ?? "").slice(0, 400);
+          if (!names) return null;
+          try {
+            const params: Record<string, string> = { query: title, include_adult: "false" };
+            if (year) params[kind === "movie" ? "primary_release_year" : "first_air_date_year"] = String(year);
+            let j = await tmdb(`/search/${kind}`, params);
+            if (!(j.results ?? []).length) j = await tmdb(`/search/${kind === "movie" ? "tv" : "movie"}`, { query: title, include_adult: "false" });
+            const r = (j.results ?? [])[0];
+            if (!r) return null;
+            const k: "movie" | "tv" = r.title ? "movie" : "tv";
+            const date: string = r.release_date || r.first_air_date || "";
+            const genres = (r.genre_ids ?? []).map((g: number) => names!.get(g)).filter(Boolean);
+            const isAnime = p?.type === "anime" || (r.original_language === "ja" && genres.includes("Animation"));
+            return {
+              source: "tmdb",
+              externalId: `${k}:${r.id}`,
+              title: r.title || r.name || title,
+              year: date ? Number(date.slice(0, 4)) : year,
+              kind: isAnime ? "anime" : k,
+              format: k === "tv" ? (isAnime ? "Anime series" : "TV series") : isAnime ? "Anime film" : "Film",
+              posterUrl: r.poster_path ? `${IMG}/w342${r.poster_path}` : null,
+              backdropUrl: r.backdrop_path ? `${IMG}/w1280${r.backdrop_path}` : null,
+              genres,
+              originalLanguage: r.original_language ?? null,
+              episodes: null,
+              runtime: null,
+              quality: typeof r.vote_average === "number" ? r.vote_average : null,
+              why,
+            };
+          } catch {
+            return null;
+          }
+        }),
+      )
+    ).filter((h): h is RecHit & { why: string } => !!h && !lib.has(normTitle(h.title)));
+    const seen = new Set<string>();
+    return {
+      ok: true,
+      understood: String(parsed?.understood ?? "").slice(0, 200),
+      hits: hits.filter((h) => (seen.has(h.externalId) ? false : (seen.add(h.externalId), true))),
+    };
+  });
+
+export const aiExplain = createServerFn({ method: "POST" })
+  .validator((d: { picks: { id: string; title: string; year: number | null; genres: string[] }[]; taste: Taste }) => ({
+    picks: (d?.picks ?? []).slice(0, 12).map((p) => ({
+      id: String(p.id).slice(0, 40),
+      title: String(p.title).slice(0, 120),
+      year: typeof p.year === "number" ? p.year : null,
+      genres: (p.genres ?? []).slice(0, 5).map(String),
+    })),
+    taste: {
+      loved: (d?.taste?.loved ?? []).slice(0, 20).map(String),
+      likedTags: (d?.taste?.likedTags ?? []).slice(0, 8).map(String),
+      genres: (d?.taste?.genres ?? []).slice(0, 8).map(String),
+    },
+  }))
+  .handler(async ({ data }): Promise<{ ok: boolean; reasons: Record<string, string>; reason?: string }> => {
+    if (!data.picks.length) return { ok: true, reasons: {} };
+    const system =
+      "You write short, personal 'why you'll like it' lines for a watch-tracker app. " +
+      SAFE_RULES +
+      ' Reply with JSON only: {"reasons": {"<id>": "<reason>", ...}} with one entry per pick id.';
+    const user =
+      `Their favourites: ${data.taste.loved.join("; ")}\nGenres they rate highest: ${data.taste.genres.join(", ")}\n` +
+      `Often like: ${data.taste.likedTags.join(", ")}\n\nPicks:\n` +
+      data.picks.map((p) => `${p.id} — ${p.title}${p.year ? ` (${p.year})` : ""} [${p.genres.join(", ")}]`).join("\n");
+    const ai = await askAI(system, user);
+    if (!ai.ok) return { ok: false, reasons: {}, reason: ai.reason };
+    try {
+      const j = parseJson(ai.text);
+      const out: Record<string, string> = {};
+      for (const p of data.picks) {
+        const r = j?.reasons?.[p.id];
+        if (typeof r === "string" && r.trim()) out[p.id] = r.trim().slice(0, 400);
+      }
+      return { ok: true, reasons: out };
+    } catch {
+      return { ok: false, reasons: {}, reason: "AI_BAD_JSON" };
+    }
+  });

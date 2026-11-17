@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/lib/session";
 import { useEntries, accentFor, getChars } from "@/lib/entries";
 import { useFriends, useFriendEntries, titleKey, FriendRequestBadge } from "@/lib/social";
-import { tmdbRecommendations, tmdbSearch, discoverTitles, fillMissingDetails } from "@/lib/media.functions";
+import { tmdbRecommendations, tmdbSearch, discoverTitles, fillMissingDetails, aiSuggest, aiExplain } from "@/lib/media.functions";
 import { aniListRecommendations, searchAniList, langName, discoverAniList, ANILIST_ONLY_GENRES } from "@/lib/anilist";
 import { useWatchProviders, WhereToWatch } from "@/components/WhereToWatch";
 import { MY_APPS, onMyApps } from "@/lib/ottPrices";
@@ -57,6 +57,7 @@ export default function SuggestScreen() {
   const [seenOpen, setSeenOpen] = useState(null);
   const [seenRating, setSeenRating] = useState(8);
   const [hidden, setHidden] = useState(new Set());
+  const [ai, setAi] = useState(null); // AI picks: { q, understood, hits }
 
   const friend = friends.find((x) => x.otherId === forWho);
   const theirs = friend ? friendEntries.filter((e) => e.user_id === friend.otherId) : [];
@@ -160,7 +161,7 @@ export default function SuggestScreen() {
   }
 
   const watch = useWatchProviders(
-    useMemo(() => shown.map((p) => ({ externalId: p.externalId, title: p.title, year: p.year, kind: p.kind === "anime" ? (p.format ?? "tv") : p.kind })), [shown]),
+    useMemo(() => (ai ? ai.hits : shown).map((p) => ({ externalId: p.externalId, title: p.title, year: p.year, kind: p.kind === "anime" ? (p.format ?? "tv") : p.kind })), [shown, ai]),
   );
 
   // "My apps": put titles on the services you pay for first (or show only those).
@@ -170,13 +171,72 @@ export default function SuggestScreen() {
   const toggleApp = (k) =>
     savePrefs.mutate({ myApps: myApps.includes(k) ? myApps.filter((x) => x !== k) : [...myApps, k] });
   const display = useMemo(() => {
-    const tagged = shown.map((s) => ({ ...s, onApps: onMyApps(watch.data?.[s.externalId]?.offers, myApps) }));
+    const tagged = (ai ? ai.hits : shown).map((s) => ({ ...s, onApps: onMyApps(watch.data?.[s.externalId]?.offers, myApps) }));
     if (!myApps.length || !watch.data) return tagged;
     const yes = tagged.filter((s) => s.onApps.length);
     return appsOnly ? yes : [...yes, ...tagged.filter((s) => !s.onApps.length)];
-  }, [shown, watch.data, myApps, appsOnly]);
+  }, [shown, ai, watch.data, myApps, appsOnly]);
   const langs = useMemo(() => ["Any", ...new Set(mine.map((e) => e.original_language).filter(Boolean).sort())], [mine]);
   const loved = topGenresFor(profile, 3);
+
+  // ---------- AI: ask in your own words / explain picks ----------
+  const taste = useMemo(() => {
+    const rated = mine.filter((e) => e.rating != null).sort((a, b) => Number(b.rating) - Number(a.rating));
+    const count = (arr) => {
+      const m = new Map();
+      for (const x of arr) m.set(x, (m.get(x) ?? 0) + 1);
+      return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    };
+    return {
+      loved: rated.slice(0, 20).map((e) => `${e.title} (${e.category}${e.original_language ? ", " + e.original_language : ""}, ${e.rating})`),
+      disliked: rated.filter((e) => Number(e.rating) <= 6).slice(-6).map((e) => `${e.title} (${e.rating})`),
+      genres: topGenresFor(profile, 6),
+      languages: count(mine.map((e) => e.original_language).filter(Boolean)).slice(0, 5),
+      likedTags: count(mine.flatMap((e) => e.liked_tags ?? [])).slice(0, 8),
+      dislikedTags: count(mine.flatMap((e) => e.disliked_tags ?? [])).slice(0, 6),
+      library: mine.map((e) => e.title),
+    };
+  }, [mine, profile]);
+  const [askText, setAskText] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [aiWhy, setAiWhy] = useState({});
+  const [explaining, setExplaining] = useState(false);
+  const aiError = (r) =>
+    r === "AI_NOT_ENABLED"
+      ? "AI isn't switched on for this site yet."
+      : r === "NO_CREDITS"
+        ? "Out of Lovable AI credits for now."
+        : r === "RATE_LIMIT"
+          ? "Too many AI requests — try again in a minute."
+          : "AI couldn't answer right now — try again.";
+  async function askAI(e) {
+    e?.preventDefault?.();
+    const q = askText.trim();
+    if (!q) return;
+    setAsking(true);
+    try {
+      const r = await aiSuggest({ data: { prompt: q, taste } });
+      if (!r.ok) toast.error(aiError(r.reason));
+      else if (!r.hits.length) toast.info("AI didn't find anything new for that — try rephrasing.");
+      else setAi({ q, understood: r.understood, hits: r.hits.map((h) => ({ ...h, category: h.kind === "anime" ? "Anime" : h.kind === "tv" ? "Series" : "Movie", match: 0, aiPick: true })) });
+    } catch {
+      toast.error("AI couldn't answer right now — try again.");
+    } finally {
+      setAsking(false);
+    }
+  }
+  async function explainAI(list) {
+    setExplaining(true);
+    try {
+      const r = await aiExplain({ data: { picks: list.map((p) => ({ id: p.externalId, title: p.title, year: p.year, genres: p.genres ?? [] })), taste } });
+      if (!r.ok) toast.error(aiError(r.reason));
+      else setAiWhy((w) => ({ ...w, ...r.reasons }));
+    } catch {
+      toast.error("AI couldn't answer right now — try again.");
+    } finally {
+      setExplaining(false);
+    }
+  }
 
   async function anchorOn(e) {
     if (searchMode === "franchise") {
@@ -497,6 +557,44 @@ export default function SuggestScreen() {
               </select>
             </label>
           </header>
+          <form
+            className="glass"
+            onSubmit={askAI}
+            style={{ padding: "14px 16px", display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap", borderColor: "rgba(212,175,55,.35)" }}
+          >
+            <span className="lbl" style={{ fontSize: "10px", color: "#D4AF37", whiteSpace: "nowrap" }}>✨ Ask in your own words</span>
+            <input
+              className="inp"
+              style={{ flex: "1 1 260px", minHeight: "44px" }}
+              placeholder="e.g. a dark Telugu thriller under 2 hours, or an anime like Death Note but lighter"
+              value={askText}
+              onChange={(e) => setAskText(e.target.value)}
+              aria-label="Ask for suggestions in your own words"
+            />
+            <button className={"btn btn-p" + (asking ? " wv-busy" : "")} disabled={asking || !askText.trim()} style={{ minHeight: "44px" }}>
+              {asking ? "Thinking…" : "Ask AI"}
+            </button>
+          </form>
+          {ai ? (
+            <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", fontSize: "14px", color: "#E9E2C6" }}>
+              <span>
+                ✨ AI picks for <b>“{ai.q}”</b>
+                {ai.understood ? <span style={{ color: "#A8B2C1" }}> — {ai.understood}</span> : null}
+              </span>
+              <a href="#" onClick={(e) => { e.preventDefault(); setAi(null); }}>Back to my usual picks</a>
+            </div>
+          ) : display.some((p) => !aiWhy[p.externalId]) ? (
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button
+                className={"mini" + (explaining ? " wv-busy" : "")}
+                disabled={explaining}
+                onClick={() => explainAI(display.filter((p) => !aiWhy[p.externalId]))}
+                style={{ borderColor: "rgba(212,175,55,.45)", color: "#E9C46A" }}
+              >
+                {explaining ? "Writing…" : "✨ Explain these picks with AI"}
+              </button>
+            </div>
+          ) : null}
           {missingPosters ? (
             <div className="glass" style={{ padding: "12px 16px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}>
               <span style={{ fontSize: "14px", color: "#C9D1DC" }}>
@@ -657,8 +755,8 @@ export default function SuggestScreen() {
                       >
                         {s.posterUrl ? <img className="wv-img" src={s.posterUrl} alt="" loading="lazy" /> : null}
                         <span className="ph">POSTER</span>
-                        <span className="badge" style={{ background: "rgba(10,10,15,.8)", color: "#8FB6FF" }}>
-                          {s.match}% match
+                        <span className="badge" style={{ background: "rgba(10,10,15,.8)", color: s.aiPick ? "#D4AF37" : "#8FB6FF" }}>
+                          {s.aiPick ? "✨ AI pick" : `${s.match}% match`}
                         </span>
                       </div>
                       <div style={{ flex: "1", display: "flex", flexDirection: "column", gap: "8px", minWidth: "0" }}>
@@ -675,10 +773,10 @@ export default function SuggestScreen() {
                             .join(" · ")}
                         </span>
                         <p style={{ margin: "0", fontSize: "14px", lineHeight: "1.5", color: "#E1E6EE" }}>
-                          <span className="lbl" style={{ fontSize: "9px", color: s.discovered ? "#D4AF37" : "#E63946" }}>
-                            {s.discovered ? "Top-rated · reviews & IMDb" : "Why you'll like it"} ·{" "}
+                          <span className="lbl" style={{ fontSize: "9px", color: s.aiPick || aiWhy[s.externalId] ? "#D4AF37" : s.discovered ? "#D4AF37" : "#E63946" }}>
+                            {s.aiPick || aiWhy[s.externalId] ? "✨ Why you'll like it" : s.discovered ? "Top-rated · reviews & IMDb" : "Why you'll like it"} ·{" "}
                           </span>
-                          {s.why}
+                          {aiWhy[s.externalId] ?? s.why}
                         </p>
                         {s.onApps?.length ? (
                           <span className="badge" style={{ alignSelf: "flex-start", background: "rgba(46,204,113,.14)", color: "#7CF0A8", padding: "5px 9px" }}>
