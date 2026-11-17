@@ -79,6 +79,18 @@ export function greeting(date = new Date()) {
   return "Evening";
 }
 
+/** Remember where you were going, then send you to sign in. */
+export const RETURN_TO_KEY = "wv_return_to";
+function SignInRedirect() {
+  useEffect(() => {
+    try {
+      const here = window.location.pathname + window.location.search;
+      if (here !== "/" && !here.startsWith("/auth")) sessionStorage.setItem(RETURN_TO_KEY, here);
+    } catch {}
+  }, []);
+  return <Navigate to="/auth" replace />;
+}
+
 function GateSplash() {
   return (
     <div
@@ -214,7 +226,7 @@ export function AuthGate({ children, ownerOnly = false }: { children: ReactNode;
   }, [user, qc]);
 
   if (loading) return <GateSplash />;
-  if (!user) return <Navigate to="/" />;
+  if (!user) return <SignInRedirect />;
   if (me && me.role === "member" && !me.consentAt) return <ConsentScreen userId={me.id} />;
   if (ownerOnly && me && me.role !== "owner") return <Navigate to="/dashboard" />;
   if (ownerOnly && !me) return <GateSplash />;

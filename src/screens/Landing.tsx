@@ -1,7 +1,8 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file. */
-import { Fragment } from "react";
-import { Link } from "@tanstack/react-router";
+import { Fragment, useEffect } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useSession } from "@/lib/session";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./landing.css";
 
@@ -13,6 +14,12 @@ class Logic extends DCLogic {
 }
 
 export default function LandingScreen() {
+  // Already signed in on this browser → skip the homepage and open your dashboard.
+  const { user, loading } = useSession();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!loading && user) navigate({ to: "/dashboard", replace: true });
+  }, [user, loading, navigate]);
   const V = useDC(Logic);
   return (
     <>

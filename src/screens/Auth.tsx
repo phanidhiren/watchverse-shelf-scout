@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
-import { useSession, PENDING_INVITE_KEY } from "@/lib/session";
+import { useSession, PENDING_INVITE_KEY, RETURN_TO_KEY } from "@/lib/session";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./auth.css";
 
@@ -49,8 +49,21 @@ function friendlyAuthError(msg = "") {
 export default function AuthScreen() {
   const search = useSearch({ strict: false }) as { invite?: string; mode?: string };
   const V = useDC(Logic, { startOnSignUp: !!search.invite || search.mode === "signup" });
-  const navigate = useNavigate();
+  const nav = useNavigate();
   const { user, loading } = useSession();
+  // Send people back to the page they were on before sign-in, else the dashboard.
+  const navigate = (o: { to: string }) => {
+    let back: string | null = null;
+    try {
+      back = sessionStorage.getItem(RETURN_TO_KEY);
+      sessionStorage.removeItem(RETURN_TO_KEY);
+    } catch {}
+    if (o.to === "/dashboard" && back && back.startsWith("/") && !back.startsWith("//")) {
+      window.location.replace(back);
+      return;
+    }
+    nav({ to: o.to as "/dashboard", replace: true });
+  };
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,7 +76,8 @@ export default function AuthScreen() {
   // Already signed in → straight to the dashboard.
   useEffect(() => {
     if (!loading && user) navigate({ to: "/dashboard" });
-  }, [user, loading, navigate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, loading]);
 
   async function signIn(e?: { preventDefault?: () => void }) {
     e?.preventDefault?.();
