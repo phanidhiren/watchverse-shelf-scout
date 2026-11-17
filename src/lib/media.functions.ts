@@ -831,7 +831,7 @@ export const refreshImdbRatings = createServerFn({ method: "POST" })
 // ---------- AI (Lovable AI gateway): ask in your own words, AI-written reasons ----------
 
 const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const AI_MODELS = ["google/gemini-3-flash-preview", "google/gemini-2.5-flash"];
+const AI_MODELS = ["google/gemini-3-flash-preview", "google/gemini-3.8-flash"];
 
 async function askAI(system: string, user: string): Promise<{ ok: true; text: string } | { ok: false; reason: string }> {
   const key = process.env["LOVABLE_API_KEY"];
