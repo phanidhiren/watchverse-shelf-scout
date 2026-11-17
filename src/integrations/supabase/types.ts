@@ -19,8 +19,8 @@ export type Database = {
           backdrop_url: string | null
           category: string
           created_at: string
-          disliked_text: string | null
           disliked_tags: string[]
+          disliked_text: string | null
           episode: number | null
           external_id: string | null
           favourite_characters: Json
@@ -31,8 +31,8 @@ export type Database = {
           id: string
           imdb_checked_at: string | null
           imdb_rating: number | null
-          liked_text: string | null
           liked_tags: string[]
+          liked_text: string | null
           original_language: string | null
           platform: string | null
           poster_url: string | null
@@ -57,8 +57,8 @@ export type Database = {
           backdrop_url?: string | null
           category?: string
           created_at?: string
-          disliked_text?: string | null
           disliked_tags?: string[]
+          disliked_text?: string | null
           episode?: number | null
           external_id?: string | null
           favourite_characters?: Json
@@ -69,8 +69,8 @@ export type Database = {
           id?: string
           imdb_checked_at?: string | null
           imdb_rating?: number | null
-          liked_text?: string | null
           liked_tags?: string[]
+          liked_text?: string | null
           original_language?: string | null
           platform?: string | null
           poster_url?: string | null
@@ -95,8 +95,8 @@ export type Database = {
           backdrop_url?: string | null
           category?: string
           created_at?: string
-          disliked_text?: string | null
           disliked_tags?: string[]
+          disliked_text?: string | null
           episode?: number | null
           external_id?: string | null
           favourite_characters?: Json
@@ -107,8 +107,8 @@ export type Database = {
           id?: string
           imdb_checked_at?: string | null
           imdb_rating?: number | null
-          liked_text?: string | null
           liked_tags?: string[]
+          liked_text?: string | null
           original_language?: string | null
           platform?: string | null
           poster_url?: string | null
