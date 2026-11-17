@@ -8,6 +8,7 @@ import { minutesWatched, streaks } from "@/lib/stats";
 import { hallCharacters } from "@/lib/characters";
 import { usePrefs } from "@/lib/prefs";
 import { CharacterCheckIn } from "@/components/CharacterCheckIn";
+import { useFranchiseProgress } from "@/lib/franchise";
 import { FriendRequestBadge } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./dashboard.css";
@@ -51,6 +52,7 @@ export default function DashboardScreen() {
   const { me } = useMe();
   const { data: entries = [], isLoading } = useEntries();
   const { prefs } = usePrefs();
+  const franchises = useFranchiseProgress(entries);
   const pins = prefs.hallPins;
   const D = useMemo(() => {
     const rated = entries.filter((e) => e.rating != null);
@@ -453,6 +455,25 @@ export default function DashboardScreen() {
             </div>
           </section>{" "}
           {D.unlocked ? <CharacterCheckIn entries={entries} /> : null}
+          {franchises.length ? (
+            <section style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "12px" }}>
+                <h2 className="lbl" style={{ margin: 0 }}>Franchises in progress</h2>
+                <Link to="/franchise" style={{ fontSize: "13px" }}>Explore all →</Link>
+              </div>
+              <div className="wv-frstrip">
+                {franchises.map((p) => (
+                  <Link key={p.key} to="/franchise" search={{ key: p.key }} className="wv-frcard">
+                    <b>{p.name}</b>
+                    <span>
+                      {p.watched >= p.total ? "Completed ✓" : `${p.watched} of ${p.total} watched`}
+                    </span>
+                    <i style={{ ["--p" as string]: `${Math.round((100 * p.watched) / Math.max(1, p.total))}%` }} />
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ) : null}
           <section
             style={{
               display: "grid",

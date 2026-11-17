@@ -432,3 +432,12 @@ div[class^="s-"]:has(> aside.side),.s-admin{min-height:100vh!important}
 .wv-w2w-price a,.wv-w2w-note a{color:#8FB6FF}
 .wv-w2w-dot{width:24px;height:24px;border-radius:6px;background:rgba(248,249,250,.1)}
 .wv-w2w-note{font-size:11px;color:#7D8696}
+
+/* Dashboard: franchises in progress */
+.wv-frstrip{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+.wv-frcard{flex:0 0 210px;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:14px;
+  background:rgba(27,29,39,.6);border:1px solid rgba(248,249,250,.08);color:#F8F9FA!important;text-decoration:none;transition:transform .2s,border-color .2s}
+.wv-frcard:hover{transform:translateY(-3px);border-color:rgba(58,134,255,.5)}
+.wv-frcard b{font-size:14px;line-height:1.3}
+.wv-frcard span{font-size:12px;color:#A8B2C1}
+.wv-frcard i{display:block;height:6px;border-radius:999px;background:linear-gradient(90deg,#E63946,#3A86FF) 0/var(--p) 100% no-repeat,rgba(248,249,250,.08)}

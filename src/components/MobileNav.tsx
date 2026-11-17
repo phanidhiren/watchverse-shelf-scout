@@ -48,6 +48,7 @@ export function MobileNav({ isOwner, avatarUrl, initial }: { isOwner: boolean; a
   }, [open]);
 
   const more: Item[] = [
+    { to: "/franchise", label: "Franchises", icon: "suggest" },
     { to: "/hall", label: "Hall of Characters", icon: "hall" },
     { to: "/stats", label: "Stats", icon: "stats" },
     { to: "/friends", label: "Friends", icon: "friends" },

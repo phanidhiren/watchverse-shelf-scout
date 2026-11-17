@@ -244,3 +244,88 @@ export async function discoverAniList(opts: { genre: string; moodGenres: string[
       rottenTomatoes: null,
     }));
 }
+
+/* ---------- Anime franchises: walk sequels / prequels / side stories / spin-offs ---------- */
+
+const FRANCHISE_REL = new Set(["SEQUEL", "PREQUEL", "SIDE_STORY", "PARENT", "SPIN_OFF", "ALTERNATIVE", "SUMMARY"]);
+const KEEP_REL_FROM_ROOT = new Set(["SEQUEL", "PREQUEL", "SIDE_STORY", "PARENT", "SPIN_OFF"]);
+const ANIME_FORMATS = new Set(["TV", "TV_SHORT", "MOVIE", "OVA", "ONA", "SPECIAL"]);
+
+export type AniFranchiseItem = {
+  externalId: string;
+  title: string;
+  year: number | null;
+  releaseDate: string | null;
+  format: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  genres: string[];
+  episodes: number | null;
+  runtime: number | null;
+  rating: number | null;
+  isAdult: boolean;
+};
+
+export async function aniListFranchise(rootId: number, max = 60) {
+  const seen = new Map<number, any>();
+  let frontier = [rootId];
+  for (let depth = 0; depth < 6 && frontier.length && seen.size < max; depth++) {
+    const batch = frontier.filter((id) => !seen.has(id)).slice(0, 25);
+    if (!batch.length) break;
+    const body = batch
+      .map(
+        (id, i) => `n${i}: Media(id: ${id}, type: ANIME) {
+          id isAdult title { romaji english } format episodes duration genres seasonYear averageScore
+          startDate { year month day } coverImage { large } bannerImage
+          relations { edges { relationType(version: 2) node { id type format } } }
+        }`,
+      )
+      .join("\n");
+    const res = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query: `query {\n${body}\n}` }),
+    });
+    if (!res.ok) throw new Error(`AniList ${res.status}`);
+    const json = await res.json();
+    const next: number[] = [];
+    batch.forEach((_id, i) => {
+      const n = json?.data?.[`n${i}`];
+      if (!n) return;
+      seen.set(n.id, n);
+      for (const e of n.relations?.edges ?? []) {
+        const rel = e.relationType;
+        const node = e.node;
+        if (!node || node.type !== "ANIME" || !ANIME_FORMATS.has(node.format)) continue;
+        if (!(depth === 0 ? KEEP_REL_FROM_ROOT : FRANCHISE_REL).has(rel)) continue;
+        if (rel === "ALTERNATIVE" || rel === "SUMMARY") continue; // recaps / alternate retellings stay out
+        if (!seen.has(node.id)) next.push(node.id);
+      }
+    });
+    frontier = [...new Set(next)];
+  }
+  const items: AniFranchiseItem[] = [...seen.values()]
+    .filter((m) => !m.isAdult)
+    .map((m) => {
+      const d = m.startDate ?? {};
+      const date = d.year ? `${d.year}-${String(d.month ?? 1).padStart(2, "0")}-${String(d.day ?? 1).padStart(2, "0")}` : null;
+      return {
+        externalId: `anilist:${m.id}`,
+        title: m.title?.english || m.title?.romaji || "Untitled",
+        year: d.year ?? m.seasonYear ?? null,
+        releaseDate: date,
+        format: FORMAT[m.format] ?? m.format ?? null,
+        posterUrl: m.coverImage?.large ?? null,
+        backdropUrl: m.bannerImage ?? null,
+        genres: m.genres ?? [],
+        episodes: m.episodes ?? null,
+        runtime: m.duration ?? null,
+        rating: typeof m.averageScore === "number" ? m.averageScore / 10 : null,
+        isAdult: !!m.isAdult,
+      };
+    })
+    .sort((a, b) => String(a.releaseDate ?? "9999").localeCompare(String(b.releaseDate ?? "9999")));
+  const root = seen.get(rootId);
+  const name = root?.title?.english || root?.title?.romaji || "Anime";
+  return { name, items };
+}

@@ -1,7 +1,7 @@
 // @ts-nocheck
 /* Generated from the WATCHVERSE design file — wired to the real recommender. */
 import { Fragment, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { cssStr } from "./dc";
@@ -48,6 +48,8 @@ export default function SuggestScreen() {
   const [f, setF] = useState({ cat: "Any", lang: "Any", genre: "Any", mood: "Any", length: "Any" });
   const [forWho, setForWho] = useState("me");
   const [text, setText] = useState("");
+  const [searchMode, setSearchMode] = useState("like"); // like | franchise
+  const navTo = useNavigate();
   const [anchor, setAnchor] = useState(null); // { entry, label }
   const [shuffle, setShuffle] = useState(0);
   const [seenOpen, setSeenOpen] = useState(null);
@@ -162,6 +164,11 @@ export default function SuggestScreen() {
   const loved = topGenresFor(profile, 3);
 
   async function anchorOn(e) {
+    if (searchMode === "franchise") {
+      e?.preventDefault?.();
+      navTo({ to: "/franchise", search: text.trim() ? { q: text.trim() } : {} });
+      return;
+    }
     e?.preventDefault?.();
     const q = text.trim().replace(/^(something\s+)?(like|similar to)\s+/i, "");
     if (!q) {
@@ -527,9 +534,22 @@ export default function SuggestScreen() {
               {group("Length", "length", LENGTHS, false)}
               <form className="fl" onSubmit={anchorOn}>
                 <span className="lbl" style={{ fontSize: "10px" }}>
-                  Something like…
+                  Search
                 </span>
-                <input className="inp" placeholder="e.g. like Farzi, or Death Note" value={text} onChange={(e) => setText(e.target.value)} />
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  <button type="button" className={chip(searchMode === "like", true)} onClick={() => setSearchMode("like")}>
+                    Like a title
+                  </button>
+                  <button type="button" className={chip(searchMode === "franchise", true)} onClick={() => { setSearchMode("franchise"); setAnchor(null); }}>
+                    Franchise / universe
+                  </button>
+                </div>
+                <input
+                  className="inp"
+                  placeholder={searchMode === "franchise" ? "e.g. Marvel, X-Men, Fast & Furious, Naruto" : "e.g. like Farzi, or Death Note"}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                />
                 {anchor ? (
                   <span style={{ fontSize: "12px", color: "#8FB6FF", fontWeight: "400" }}>
                     Showing picks like <b>{anchor.label}</b> ·{" "}
@@ -546,11 +566,11 @@ export default function SuggestScreen() {
                   </span>
                 ) : null}
               </form>
-              <button className="btn btn-p" style={{ width: "100%" }} onClick={(e) => (text.trim() && !anchor ? anchorOn(e) : setShuffle(shuffle + 1))}>
+              <button className="btn btn-p" style={{ width: "100%" }} onClick={(e) => (searchMode === "franchise" || (text.trim() && !anchor) ? anchorOn(e) : setShuffle(shuffle + 1))}>
                 <svg className={recs.isFetching ? "spin" : ""} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path>
                 </svg>
-                {text.trim() && !anchor ? "Find similar" : shuffle ? "Shuffle again" : "Shuffle picks"}
+                {searchMode === "franchise" ? "Explore franchise" : text.trim() && !anchor ? "Find similar" : shuffle ? "Shuffle again" : "Shuffle picks"}
               </button>
             </aside>
             <section

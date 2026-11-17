@@ -2,7 +2,7 @@
 import { Link } from "@tanstack/react-router";
 import { FriendRequestBadge } from "@/lib/social";
 
-export function FriendsSide() {
+export function FriendsSide({ active = "/friends" }: { active?: string }) {
   return (
     <>
         <aside
@@ -33,7 +33,7 @@ export function FriendsSide() {
             WATCHVERSE
             <small className="wv-by">by <b>R. Phani Dhiren</b></small>
           </span>
-          <Link to="/dashboard">
+          <Link to="/dashboard" className={active === "/dashboard" ? "on" : undefined} aria-current={active === "/dashboard" ? "page" : undefined}>
             <svg
               width="20"
               height="20"
@@ -48,7 +48,7 @@ export function FriendsSide() {
             </svg>
             Dashboard
           </Link>
-          <Link to="/library">
+          <Link to="/library" className={active === "/library" ? "on" : undefined} aria-current={active === "/library" ? "page" : undefined}>
             <svg
               width="20"
               height="20"
@@ -65,7 +65,7 @@ export function FriendsSide() {
             </svg>
             Library
           </Link>
-          <Link to="/add">
+          <Link to="/add" className={active === "/add" ? "on" : undefined} aria-current={active === "/add" ? "page" : undefined}>
             <svg
               width="20"
               height="20"
@@ -81,7 +81,7 @@ export function FriendsSide() {
             </svg>
             Add entry
           </Link>
-          <Link to="/suggest">
+          <Link to="/suggest" className={active === "/suggest" ? "on" : undefined} aria-current={active === "/suggest" ? "page" : undefined}>
             <svg
               width="20"
               height="20"
@@ -96,7 +96,7 @@ export function FriendsSide() {
             </svg>
             Suggest Me
           </Link>
-          <Link to="/hall">
+          <Link to="/hall" className={active === "/hall" ? "on" : undefined} aria-current={active === "/hall" ? "page" : undefined}>
             <svg
               width="20"
               height="20"
@@ -111,7 +111,7 @@ export function FriendsSide() {
             </svg>
             Hall of Characters
           </Link>
-          <Link to="/stats">
+          <Link to="/stats" className={active === "/stats" ? "on" : undefined} aria-current={active === "/stats" ? "page" : undefined}>
             <svg
               width="20"
               height="20"
@@ -126,7 +126,7 @@ export function FriendsSide() {
             </svg>
             Stats
           </Link>
-          <Link className="on" to="/friends" aria-current="page">
+          <Link to="/friends" className={active === "/friends" ? "on" : undefined} aria-current={active === "/friends" ? "page" : undefined}>
             <svg
               width="20"
               height="20"
@@ -144,7 +144,7 @@ export function FriendsSide() {
             Friends
             <FriendRequestBadge />
           </Link>
-          <Link to="/settings">
+          <Link to="/settings" className={active === "/settings" ? "on" : undefined} aria-current={active === "/settings" ? "page" : undefined}>
             <svg
               width="20"
               height="20"
@@ -163,7 +163,7 @@ export function FriendsSide() {
           <div
             style={{ height: "1px", background: "rgba(248,249,250,.08)", margin: "14px 0" }}
           ></div>
-          <Link to="/admin">
+          <Link to="/admin" className={active === "/admin" ? "on" : undefined} aria-current={active === "/admin" ? "page" : undefined}>
             <svg
               width="20"
               height="20"

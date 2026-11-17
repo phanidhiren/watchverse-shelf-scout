@@ -13,6 +13,12 @@ export type Prefs = {
   checkinDismissed?: string[];
   /** Epoch ms until which check-ins are paused. */
   checkinPausedUntil?: number;
+  /** TMDB collection per movie id: [collectionId, name, releasedCount] or 0 for none. */
+  colCache?: Record<string, [number, string, number] | 0>;
+  /** OTT services you subscribe to (keys from MY_APPS). */
+  myApps?: string[];
+  /** Only show Suggest picks streaming on your apps. */
+  myAppsOnly?: boolean;
 };
 
 const LEGACY_DISMISS = "wv_checkin_dismissed";

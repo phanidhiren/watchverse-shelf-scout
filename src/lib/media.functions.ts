@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { UNIVERSES, normTitle, type UItem } from "./universes";
 
 /*
  * TMDB + OMDb lookups run on the server so TMDB_API_KEY / OMDB_API_KEY
@@ -577,4 +578,194 @@ export const discoverTitles = createServerFn({ method: "POST" })
     } catch {
       return { ok: false, hits: [] };
     }
+  });
+
+// ---------- Franchises: TMDB collections + curated universes ----------
+
+
+export type FranchiseOption = { key: string; name: string; posterUrl: string | null; count: number | null; kind: "universe" | "collection" | "anime" };
+export type FranchiseItem = {
+  externalId: string | null;
+  title: string;
+  year: number | null;
+  releaseDate: string | null;
+  kind: "movie" | "tv" | "anime";
+  format: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  overview: string | null;
+  genres: string[];
+  originalLanguage: string | null;
+  episodes: number | null;
+  runtime: number | null;
+  rating: number | null;
+  order: number;
+  timeline: number | null;
+};
+
+/** Search TMDB collections ("Fast & Furious Collection", "Baahubali Collection", …). */
+export const franchiseSearch = createServerFn({ method: "GET" })
+  .validator((d: { q: string }) => ({ q: String(d?.q ?? "").slice(0, 80) }))
+  .handler(async ({ data }): Promise<{ ok: boolean; options: FranchiseOption[] }> => {
+    if (data.q.trim().length < 2) return { ok: true, options: [] };
+    try {
+      tmdbKey();
+    } catch {
+      return { ok: false, options: [] };
+    }
+    try {
+      const j = await tmdb("/search/collection", { query: data.q, include_adult: "false" });
+      const options: FranchiseOption[] = (j.results ?? []).slice(0, 8).map((c: any) => ({
+        key: `c:${c.id}`,
+        name: String(c.name ?? "Collection"),
+        posterUrl: c.poster_path ? `${IMG}/w185${c.poster_path}` : null,
+        count: null,
+        kind: "collection" as const,
+      }));
+      return { ok: true, options };
+    } catch {
+      return { ok: false, options: [] };
+    }
+  });
+
+const resolveCache = new Map<string, any>();
+async function resolveUItem(it: UItem) {
+  const ck = `${it.kind}|${it.title}|${it.year}`;
+  if (resolveCache.has(ck)) return resolveCache.get(ck);
+  const params: Record<string, string> = { query: it.title, include_adult: "false" };
+  params[it.kind === "movie" ? "primary_release_year" : "first_air_date_year"] = String(it.year);
+  let j = await tmdb(`/search/${it.kind}`, params);
+  let res: any[] = j.results ?? [];
+  if (!res.length) {
+    j = await tmdb(`/search/${it.kind}`, { query: it.title, include_adult: "false" });
+    res = j.results ?? [];
+  }
+  const want = normTitle(it.title);
+  const yearOf = (r: any) => Number(String(r.release_date || r.first_air_date || "").slice(0, 4)) || 0;
+  const best =
+    res.find((r) => normTitle(r.title || r.name || "") === want && Math.abs(yearOf(r) - it.year) <= 1) ??
+    res.find((r) => Math.abs(yearOf(r) - it.year) <= 1) ??
+    res[0] ??
+    null;
+  resolveCache.set(ck, best);
+  return best;
+}
+
+function itemFrom(r: any, kind: "movie" | "tv", names: Map<number, string>, order: number, timeline: number | null): FranchiseItem {
+  const date: string = r.release_date || r.first_air_date || "";
+  return {
+    externalId: `${kind}:${r.id}`,
+    title: r.title || r.name || "Untitled",
+    year: date ? Number(date.slice(0, 4)) : null,
+    releaseDate: date || null,
+    kind,
+    format: kind === "tv" ? "TV series" : "Film",
+    posterUrl: r.poster_path ? `${IMG}/w342${r.poster_path}` : null,
+    backdropUrl: r.backdrop_path ? `${IMG}/w1280${r.backdrop_path}` : null,
+    overview: r.overview || null,
+    genres: (r.genre_ids ?? []).map((g: number) => names.get(g)).filter(Boolean),
+    originalLanguage: r.original_language ? (LANG_FULL[r.original_language] ?? r.original_language) : null,
+    episodes: null,
+    runtime: null,
+    rating: typeof r.vote_average === "number" && r.vote_count > 20 ? r.vote_average : null,
+    order,
+    timeline,
+  };
+}
+
+const LANG_FULL: Record<string, string> = {
+  en: "English", ja: "Japanese", te: "Telugu", hi: "Hindi", ta: "Tamil", ml: "Malayalam", kn: "Kannada",
+  ko: "Korean", zh: "Chinese", es: "Spanish", fr: "French", de: "German", it: "Italian",
+};
+
+export const franchiseItems = createServerFn({ method: "GET" })
+  .validator((d: { key: string; part?: number }) => ({
+    key: String(d?.key ?? "").slice(0, 40),
+    part: Math.max(0, Math.min(10, Number(d?.part ?? 0) | 0)),
+  }))
+  .handler(async ({ data }): Promise<{ ok: boolean; name: string; items: FranchiseItem[]; hasTimeline: boolean; parts?: number; reason?: string }> => {
+    try {
+      tmdbKey();
+    } catch {
+      return { ok: false, name: "", items: [], hasTimeline: false, reason: "TMDB_KEY_MISSING" };
+    }
+    try {
+      const names = await tmdbGenres();
+      if (data.key.startsWith("u:")) {
+        const u = UNIVERSES.find((x) => x.key === data.key.slice(2));
+        if (!u) return { ok: false, name: "", items: [], hasTimeline: false, reason: "NOT_FOUND" };
+        // Resolve in parts of 15 so one request never makes too many outside calls.
+        const PART = 15;
+        const from = data.part * PART;
+        const slice = u.items.slice(from, from + PART);
+        const found = await Promise.all(slice.map((it) => resolveUItem(it).catch(() => null)));
+        const items = slice.map((it, j) => {
+          const i = from + j;
+          const r = found[j];
+          if (!r)
+            return {
+              externalId: null, title: it.title, year: it.year, releaseDate: null, kind: it.kind, format: it.kind === "tv" ? "TV series" : "Film",
+              posterUrl: null, backdropUrl: null, overview: null, genres: [], originalLanguage: null, episodes: null, runtime: null, rating: null,
+              order: i, timeline: it.t ?? null,
+            } as FranchiseItem;
+          return itemFrom(r, it.kind, names, i, it.t ?? null);
+        });
+        return { ok: true, name: u.name, items, hasTimeline: !!u.hasTimeline, parts: Math.ceil(u.items.length / PART) };
+      }
+      const cm = /^c:(\d+)$/.exec(data.key);
+      if (cm) {
+        const c = await tmdb(`/collection/${cm[1]}`);
+        const parts: any[] = [...(c.parts ?? [])].sort((a, b) =>
+          String(a.release_date || "9999").localeCompare(String(b.release_date || "9999")),
+        );
+        return {
+          ok: true,
+          name: String(c.name ?? "Collection").replace(/\s+Collection$/i, ""),
+          items: parts.map((p, i) => itemFrom(p, "movie", names, i, null)),
+          hasTimeline: false,
+        };
+      }
+      return { ok: false, name: "", items: [], hasTimeline: false, reason: "BAD_KEY" };
+    } catch (e: any) {
+      return { ok: false, name: "", items: [], hasTimeline: false, reason: String(e?.message ?? e) };
+    }
+  });
+
+/** Which TMDB collection (if any) each of your movies belongs to — for the dashboard strip. */
+export const movieCollections = createServerFn({ method: "POST" })
+  .validator((d: { ids: string[] }) => ({
+    ids: (Array.isArray(d?.ids) ? d.ids : []).map(String).filter((x) => /^movie:\d+$/.test(x)).slice(0, 25),
+  }))
+  .handler(async ({ data }): Promise<{ ok: boolean; map: Record<string, { id: number; name: string; size: number } | null> }> => {
+    const map: Record<string, { id: number; name: string; size: number } | null> = {};
+    try {
+      tmdbKey();
+    } catch {
+      return { ok: false, map };
+    }
+    const sizes = new Map<number, number>();
+    await Promise.all(
+      data.ids.map(async (id) => {
+        try {
+          const d = await tmdb(`/movie/${id.slice(6)}`);
+          const c = d.belongs_to_collection;
+          map[id] = c ? { id: c.id, name: String(c.name).replace(/\s+Collection$/i, ""), size: 0 } : null;
+          if (c) sizes.set(c.id, 0);
+        } catch {
+          /* leave unknown */
+        }
+      }),
+    );
+    // Collection sizes (released films only) — few distinct ones per batch.
+    await Promise.all(
+      [...sizes.keys()].slice(0, 12).map(async (cid) => {
+        try {
+          const c = await tmdb(`/collection/${cid}`);
+          const today = new Date().toISOString().slice(0, 10);
+          sizes.set(cid, (c.parts ?? []).filter((p: any) => p.release_date && p.release_date <= today).length);
+        } catch {}
+      }),
+    );
+    for (const v of Object.values(map)) if (v) v.size = sizes.get(v.id) ?? 0;
+    return { ok: true, map };
   });
