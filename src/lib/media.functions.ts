@@ -769,3 +769,61 @@ export const movieCollections = createServerFn({ method: "POST" })
     for (const v of Object.values(map)) if (v) v.size = sizes.get(v.id) ?? 0;
     return { ok: true, map };
   });
+
+// ---------- You vs IMDb: fetch IMDb ratings for your rated titles (12 per call) ----------
+
+export const refreshImdbRatings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: boolean; done: number; remaining: number; reason?: string }> => {
+    const key = process.env["OMDB_API_KEY"];
+    if (!key) return { ok: false, done: 0, remaining: 0, reason: "OMDB_KEY_MISSING" };
+    const sb = context.supabase;
+    const { data: rows, error } = await sb
+      .from("entries")
+      .select("id, title, year, category, external_id, source")
+      .eq("user_id", context.userId)
+      .not("rating", "is", null)
+      .is("imdb_checked_at", null)
+      .limit(12);
+    if (error) return { ok: false, done: 0, remaining: 0, reason: error.message };
+    let done = 0;
+    await Promise.all(
+      (rows ?? []).map(async (e) => {
+        let rating: number | null = null;
+        try {
+          const base = baseTmdbId(e.external_id);
+          let url: URL;
+          if (base) {
+            const [kind, id] = base.split(":");
+            const ext = await tmdb(`/${kind}/${id}/external_ids`);
+            url = new URL("https://www.omdbapi.com/");
+            if (ext.imdb_id) url.searchParams.set("i", ext.imdb_id);
+            else url.searchParams.set("t", e.title.replace(/\s*\(.*?\)\s*/g, " ").trim());
+          } else {
+            url = new URL("https://www.omdbapi.com/");
+            url.searchParams.set("t", e.title.replace(/\s*\(.*?\)\s*/g, " ").trim());
+            if (e.year) url.searchParams.set("y", String(e.year));
+            url.searchParams.set("type", e.category === "Movie" ? "movie" : "series");
+          }
+          url.searchParams.set("apikey", key);
+          const res = await fetch(url);
+          if (res.ok) {
+            const j = await res.json();
+            if (j.Response !== "False" && j.imdbRating && j.imdbRating !== "N/A") rating = Number(j.imdbRating);
+          }
+        } catch {}
+        const { error: uErr } = await sb
+          .from("entries")
+          .update({ imdb_rating: rating, imdb_checked_at: new Date().toISOString() })
+          .eq("id", e.id);
+        if (!uErr) done++;
+      }),
+    );
+    const { count } = await sb
+      .from("entries")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", context.userId)
+      .not("rating", "is", null)
+      .is("imdb_checked_at", null);
+    return { ok: true, done, remaining: count ?? 0 };
+  });

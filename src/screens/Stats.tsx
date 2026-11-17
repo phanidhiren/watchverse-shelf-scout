@@ -3,6 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useEntries } from "@/lib/entries";
+import { YouVsImdb } from "@/components/YouVsImdb";
 import { computeStats, MONTHS } from "@/lib/stats";
 import { FriendRequestBadge } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
@@ -670,6 +671,7 @@ export default function StatsScreen() {
               </div>{" "}
             </section>{" "}
           </div>{" "}
+          <YouVsImdb entries={entries} />
         </main>{" "}
       </div>
     </>

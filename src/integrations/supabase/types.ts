@@ -29,6 +29,8 @@ export type Database = {
           genres: string[]
           hidden_from_friends: boolean
           id: string
+          imdb_checked_at: string | null
+          imdb_rating: number | null
           liked_text: string | null
           liked_tags: string[]
           original_language: string | null
@@ -65,6 +67,8 @@ export type Database = {
           genres?: string[]
           hidden_from_friends?: boolean
           id?: string
+          imdb_checked_at?: string | null
+          imdb_rating?: number | null
           liked_text?: string | null
           liked_tags?: string[]
           original_language?: string | null
@@ -101,6 +105,8 @@ export type Database = {
           genres?: string[]
           hidden_from_friends?: boolean
           id?: string
+          imdb_checked_at?: string | null
+          imdb_rating?: number | null
           liked_text?: string | null
           liked_tags?: string[]
           original_language?: string | null
