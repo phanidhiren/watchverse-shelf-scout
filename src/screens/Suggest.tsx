@@ -11,7 +11,7 @@ import { useSession } from "@/lib/session";
 import { useEntries, accentFor, getChars } from "@/lib/entries";
 import { useFriends, useFriendEntries, titleKey, FriendRequestBadge } from "@/lib/social";
 import { tmdbRecommendations, tmdbSearch, discoverTitles, fillMissingDetails, aiSuggest, aiExplain } from "@/lib/media.functions";
-import { aniListRecommendations, searchAniList, langName, discoverAniList, ANILIST_ONLY_GENRES } from "@/lib/anilist";
+import { aniListRecommendations, searchAniList, langName, discoverAniList, ANILIST_ONLY_GENRES, ADULT_GENRES } from "@/lib/anilist";
 import { useWatchProviders, WhereToWatch } from "@/components/WhereToWatch";
 import { MY_APPS, onMyApps } from "@/lib/ottPrices";
 import { usePrefs } from "@/lib/prefs";
@@ -22,7 +22,6 @@ const CATS = ["Any", "Anime", "Series", "Movie"];
 const MOOD_OPTS = ["Any", ...Object.keys(MOODS)];
 const LENGTHS = ["Any", "Movie", "Short series", "Long series"];
 const GENRES = ["Action", "Adventure", "Comedy", "Crime", "Drama", "Fantasy", "Horror", "Mystery", "Psychological", "Romance", "Sci-Fi", "Thriller", "Supernatural", "Slice of Life", "Sports", "Mecha", "Ecchi"];
-const ADULT_GENRES = ["Hentai"];
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 function useFeedback() {
@@ -635,7 +634,7 @@ export default function SuggestScreen() {
                   {GENRES.map((o) => (
                     <option key={o}>{o}</option>
                   ))}
-                  <optgroup label="18+ (anime)">
+                  <optgroup label="18+ (anime) — Hentai + genres">
                     {ADULT_GENRES.map((o) => (
                       <option key={o}>{o}</option>
                     ))}

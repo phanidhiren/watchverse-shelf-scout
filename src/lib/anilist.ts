@@ -186,8 +186,15 @@ const MINOR_TAGS_SOFT = ["loli", "lolicon", "shota", "shotacon", "primarily chil
 
 export const ANILIST_ONLY_GENRES = ["Ecchi", "Hentai", "Mecha", "Mahou Shoujo"];
 
+/** 18+ genre choices: "Hentai" = all adult anime, "18+ Romance" etc. = adult anime that also carry that genre. */
+export const ADULT_SUBGENRES = ["Romance", "Comedy", "Drama", "Fantasy", "Action", "Horror", "Mystery", "Sci-Fi", "Supernatural"];
+export const ADULT_GENRES = ["Hentai", ...ADULT_SUBGENRES.map((g) => `18+ ${g}`)];
+export const isAdultGenre = (g: string) => ADULT_GENRES.includes(g);
+const adultSub = (g: string) => (g.startsWith("18+ ") ? g.slice(4) : null);
+
 export async function discoverAniList(opts: { genre: string; moodGenres: string[]; length: string }) {
-  const adult = opts.genre === "Hentai";
+  const adult = isAdultGenre(opts.genre);
+  const sub = adultSub(opts.genre);
   const anilistGenres = new Set([
     "Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Hentai", "Horror", "Mahou Shoujo", "Mecha",
     "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
@@ -197,8 +204,9 @@ export async function discoverAniList(opts: { genre: string; moodGenres: string[
     pop: adult ? 400 : 4000,
   };
   if (opts.genre !== "Any") {
-    if (!anilistGenres.has(opts.genre)) return [];
+    if (!adult && !anilistGenres.has(opts.genre)) return [];
     if (!adult) vars["genre"] = opts.genre;
+    else if (sub) vars["genre"] = sub;
   }
   const mood = opts.moodGenres.filter((g) => anilistGenres.has(g));
   if (mood.length) vars["genreIn"] = mood;
