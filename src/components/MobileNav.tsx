@@ -69,7 +69,6 @@ export function MobileNav({ isOwner, avatarUrl, initial }: { isOwner: boolean; a
       <header className="wv-mtop">
         <Link to="/dashboard" className="wv-mlogo">
           WATCHVERSE
-          <small className="wv-by">by <b>R. Phani Dhiren</b></small>
         </Link>
         <Link to="/settings" className="wv-mavatar" aria-label="Settings">
           {avatarUrl ? <img src={avatarUrl} alt="" /> : (initial || "?").toUpperCase()}

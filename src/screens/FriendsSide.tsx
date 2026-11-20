@@ -31,7 +31,6 @@ export function FriendsSide({ active = "/friends" }: { active?: string }) {
             }}
           >
             WATCHVERSE
-            <small className="wv-by">by <b>R. Phani Dhiren</b></small>
           </span>
           <Link to="/dashboard" className={active === "/dashboard" ? "on" : undefined} aria-current={active === "/dashboard" ? "page" : undefined}>
             <svg

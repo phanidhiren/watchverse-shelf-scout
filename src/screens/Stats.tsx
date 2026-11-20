@@ -123,7 +123,6 @@ export default function StatsScreen() {
             }}
           >
             WATCHVERSE
-            <small className="wv-by">by <b>R. Phani Dhiren</b></small>
           </span>{" "}
           <Link to="/dashboard">
             <svg

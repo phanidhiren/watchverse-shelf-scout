@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
-import { useSession, PENDING_INVITE_KEY, RETURN_TO_KEY } from "@/lib/session";
+import { useSession, RETURN_TO_KEY } from "@/lib/session";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./auth.css";
 
@@ -41,7 +41,7 @@ function friendlyAuthError(msg = "") {
     return "That email already has an account — try signing in.";
   if (m.includes("password") && m.includes("characters")) return "Password must be at least 6 characters.";
   if (m.includes("database error saving new user"))
-    return "Sign-up failed on our side — please try again in a moment.";
+    return "That invite code isn't valid or was already used. Sign-up needs a fresh invite code.";
   if (m.includes("banned")) return "This account has been suspended by the site owner.";
   return msg || "Something went wrong. Please try again.";
 }
@@ -98,11 +98,15 @@ export default function AuthScreen() {
     if (!consent) return toast.error("Please tick the owner-visibility checkbox.");
     setBusy(true);
     const code = invite.trim().toUpperCase();
-    if (code) {
+    if (!code) {
+      setBusy(false);
+      return toast.error("Sign-up is invite-only — enter the invite code you received.");
+    }
+    {
       const { data: ok, error: checkErr } = await supabase.rpc("check_invite", { _code: code });
       if (checkErr || ok !== true) {
         setBusy(false);
-        return toast.error("That invite code isn't valid or was already used — clear it to sign up without one.");
+        return toast.error("That invite code isn't valid or was already used.");
       }
     }
     const { data, error } = await supabase.auth.signUp({
@@ -126,11 +130,7 @@ export default function AuthScreen() {
   }
 
   async function google() {
-    // Google can't carry the invite code through its redirect — park it and redeem after sign-in.
-    const code = V.isUp ? invite.trim().toUpperCase() : "";
-    try {
-      if (code) localStorage.setItem(PENDING_INVITE_KEY, code);
-    } catch {}
+    // Google is for signing in to an existing account only — new accounts need an invite code + email.
     // /auth is public, so the broker can land there; the effect above then
     // sees the fresh session and takes the user on to /dashboard.
     const result = await lovable.auth.signInWithOAuth("google", {
@@ -198,7 +198,6 @@ export default function AuthScreen() {
             }}
           >
             WATCHVERSE
-            <small className="wv-by wv-by-auth">by <b>R. Phani Dhiren</b></small>
           </Link>{" "}
           <div
             style={{
@@ -324,7 +323,7 @@ export default function AuthScreen() {
                 Sign up
               </button>{" "}
             </div>{" "}
-            <button className="btn btn-g" style={{ width: "100%" }} onClick={google}>
+            {!V.isUp ? (<><button className="btn btn-g" style={{ width: "100%" }} onClick={google}>
               <svg
                 width="18"
                 height="18"
@@ -345,7 +344,7 @@ export default function AuthScreen() {
                 or with email
               </span>
               <div style={{ flex: "1", height: "1px", background: "rgba(248,249,250,.12)" }}></div>
-            </div>{" "}
+            </div></>) : null}{" "}
             {V.isUp ? (
               <>
                 {" "}
@@ -377,10 +376,10 @@ export default function AuthScreen() {
               <>
                 {" "}
                 <label className="fl">
-                  Invite code · optional
+                  Invite code · required
                   <input
                     className="inp"
-                    placeholder="e.g. WV-7K2Q-RED"
+                    placeholder="e.g. WV-7K2Q-RED4" required
                     value={invite}
                     onChange={(e) => setInvite(e.target.value.toUpperCase())}
                     style={{
@@ -468,7 +467,7 @@ export default function AuthScreen() {
                   {busy ? "Creating…" : "Create my library"}
                 </button>{" "}
                 <span style={{ fontSize: "12px", color: "#A8B2C1", textAlign: "center" }}>
-                  Got a friend's invite code? Add it and you'll be friends automatically.
+                  One code works for one sign-up. Don't have one? Get yours from our Instagram page.
                 </span>{" "}
               </>
             ) : null}{" "}

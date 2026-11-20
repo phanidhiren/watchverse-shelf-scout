@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -37,8 +37,6 @@ export type Me = {
   consentAt: string | null;
 };
 
-/** Invite code parked before a Google redirect, redeemed after sign-in. */
-export const PENDING_INVITE_KEY = "wv_pending_invite";
 
 /** The signed-in user's profile + role. */
 export function useMe() {
@@ -190,40 +188,12 @@ function ConsentScreen({ userId }: { userId: string }) {
 
 export function AuthGate({ children, ownerOnly = false }: { children: ReactNode; ownerOnly?: boolean }) {
   const { me, user, loading } = useMe();
-  const qc = useQueryClient();
-  const redeemed = useRef(false);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
     if (me) document.documentElement.dataset["role"] = me.role;
     else if (!user) delete document.documentElement.dataset["role"];
   }, [me, user]);
-
-  // Finish an invite that came through Google sign-up.
-  useEffect(() => {
-    if (!user || redeemed.current) return undefined;
-    let code: string | null = null;
-    try {
-      code = localStorage.getItem(PENDING_INVITE_KEY);
-      if (code) localStorage.removeItem(PENDING_INVITE_KEY);
-    } catch {}
-    if (!code) return undefined;
-    redeemed.current = true;
-    supabase.rpc("redeem_invite", { _code: code }).then(({ data, error }) => {
-      if (error) {
-        const m = error.message;
-        toast.error(
-          m.includes("OWN_CODE")
-            ? "That's your own invite code."
-            : "That invite code isn't valid or was already used.",
-        );
-        return;
-      }
-      qc.invalidateQueries({ queryKey: ["friends"] });
-      toast.success(`You and ${data} are now friends!`);
-    });
-    return undefined;
-  }, [user, qc]);
 
   if (loading) return <GateSplash />;
   if (!user) return <SignInRedirect />;

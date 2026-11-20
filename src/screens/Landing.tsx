@@ -418,7 +418,7 @@ export default function LandingScreen() {
                 <div>
                   <h3 style={{ margin: "0 0 6px", fontSize: "18px" }}>Sign up</h3>
                   <p style={{ margin: "0", color: "#A8B2C1", lineHeight: "1.55" }}>
-                    Email or Google. Got a friend's invite code? You'll be connected instantly.
+                    Sign-up is invite-only — use the invite code you got with your access. One code, one account.
                   </p>
                 </div>
               </div>{" "}

@@ -4,7 +4,8 @@ import { Fragment, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useEntries, fmtRating, accentFor, metaLine } from "@/lib/entries";
-import { FriendRequestBadge, useFriends, useFriendEntries, useFriendActions, useMyInvites, inviteLink, tasteMatch, watchTogether, topGenres } from "@/lib/social";
+import ShareWatchverse from "@/components/ShareWatchverse";
+import { FriendRequestBadge, useFriends, useFriendEntries, useFriendActions, tasteMatch, watchTogether, topGenres } from "@/lib/social";
 import { DCLogic, useDC, cssStr } from "./dc";
 import "./friends.css";
 
@@ -101,33 +102,6 @@ export default function FriendsScreen() {
   const { data: theirs = [] } = useFriendEntries(accepted);
   const { send, accept, remove } = useFriendActions();
   const [q, setQ] = useState("");
-  const invites = useMyInvites();
-  const [redeemCode, setRedeemCode] = useState("");
-  const copy = (text: string, msg: string) =>
-    navigator.clipboard?.writeText(text).then(
-      () => toast.success(msg),
-      () => toast.info(text),
-    );
-  async function newInvite() {
-    try {
-      const code = await invites.create.mutateAsync();
-      copy(inviteLink(code), `Invite link for ${code} copied — send it to a friend`);
-    } catch (e) {
-      toast.error(e?.message ?? "Couldn't create an invite");
-    }
-  }
-  async function onRedeem() {
-    if (!redeemCode.trim()) return toast.error("Type the invite code first.");
-    try {
-      const who = await invites.redeem.mutateAsync(redeemCode);
-      setRedeemCode("");
-      toast.success(`You and ${who} are now friends!`);
-    } catch (e) {
-      toast.error(e?.message ?? "Couldn't use that code");
-    }
-  }
-  const openCodes = (invites.list.data ?? []).filter((c) => !c.used_by && !c.revoked);
-
   const friends = useMemo(
     () =>
       accepted.map((r, k) => {
@@ -217,7 +191,6 @@ export default function FriendsScreen() {
             }}
           >
             WATCHVERSE
-            <small className="wv-by">by <b>R. Phani Dhiren</b></small>
           </span>{" "}
           <Link to="/dashboard">
             <svg
@@ -433,63 +406,7 @@ export default function FriendsScreen() {
               }}
             >
               {" "}
-              <section className="glass" style={{ padding: "18px", display: "flex", flexDirection: "column", gap: "12px" }}>
-                <h2 className="lbl" style={{ margin: "0", color: "#D4AF37" }}>
-                  Invite friends
-                </h2>
-                <p style={{ margin: "0", fontSize: "13px", color: "#A8B2C1", lineHeight: "1.5" }}>
-                  Each code works once. Whoever signs up with it becomes your friend automatically.
-                </p>
-                <button className={"btn btn-p" + (invites.create.isPending ? " wv-busy" : "")} onClick={newInvite}>
-                  ＋ New invite link
-                </button>
-                {openCodes.map((c) => (
-                  <div
-                    key={c.id}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      padding: "10px 12px",
-                      borderRadius: "12px",
-                      background: "#12131A",
-                      border: "1px solid rgba(212,175,55,.35)",
-                    }}
-                  >
-                    <b className="bo" style={{ flex: "1", fontSize: "13px", letterSpacing: ".12em", fontWeight: "400" }}>
-                      {c.code}
-                    </b>
-                    <button className="mini" onClick={() => copy(inviteLink(c.code), "Invite link copied")}>
-                      Copy link
-                    </button>
-                    <button
-                      className="mini"
-                      aria-label={`Revoke ${c.code}`}
-                      onClick={() => invites.revoke.mutate(c.id, { onSuccess: () => toast("Invite revoked") })}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-                <div style={{ height: "1px", background: "rgba(248,249,250,.08)" }}></div>
-                <label className="lbl" style={{ fontSize: "10px" }} htmlFor="redeem-code">
-                  Got a friend's code?
-                </label>
-                <div style={{ display: "flex", gap: "8px" }}>
-                  <input
-                    id="redeem-code"
-                    className="inp"
-                    placeholder="WV-XXXX-XXX"
-                    value={redeemCode}
-                    onChange={(e) => setRedeemCode(e.target.value.toUpperCase())}
-                    onKeyDown={(e) => e.key === "Enter" && onRedeem()}
-                    style={{ fontFamily: "'Black Ops One', Impact, sans-serif", letterSpacing: ".1em" }}
-                  />
-                  <button className="mini ok" onClick={onRedeem}>
-                    Use
-                  </button>
-                </div>
-              </section>
+              {accepted.length === 0 ? <ShareWatchverse empty /> : null}
               {V.hasReq ? (
                 <>
                   {" "}
@@ -568,6 +485,7 @@ export default function FriendsScreen() {
                   </Fragment>
                 ))}{" "}
               </section>{" "}
+              {accepted.length > 0 ? <ShareWatchverse empty={false} /> : null}
             </aside>{" "}
             <section
               style={{

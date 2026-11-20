@@ -104,12 +104,6 @@ function ago(iso) {
   return `${Math.round(d / 7)} weeks ago`;
 }
 
-function makeCode() {
-  const ch = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const part = (n) => Array.from({ length: n }, () => ch[Math.floor(Math.random() * ch.length)]).join("");
-  return `WV-${part(4)}-${part(3)}`;
-}
-
 export default function AdminScreen() {
   const qc = useQueryClient();
   const { me } = useMe();
@@ -154,15 +148,14 @@ export default function AdminScreen() {
   }));
   const createInvite = useMutation({
     mutationFn: async () => {
-      const code = makeCode();
-      const { error } = await supabase.from("invite_codes").insert({ code, created_by: me?.id });
+      const { data, error } = await (supabase as any).rpc("owner_create_invite");
       if (error) throw error;
-      return code;
+      return data as string;
     },
     onSuccess: (code) => {
       refresh();
       navigator.clipboard?.writeText(code).catch(() => {});
-      toast.success(`Invite ${code} created and copied — send it to a friend.`);
+      toast.success(`Invite ${code} created and copied — one code = one sign-up.`);
     },
     onError: (e) => toast.error("Couldn't create invite: " + e.message),
   });

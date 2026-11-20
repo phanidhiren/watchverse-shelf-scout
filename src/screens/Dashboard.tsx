@@ -134,7 +134,6 @@ export default function DashboardScreen() {
             }}
           >
             WATCHVERSE
-            <small className="wv-by">by <b>R. Phani Dhiren</b></small>
           </span>{" "}
           <Link className="on" to="/dashboard" aria-current="page">
             <svg
