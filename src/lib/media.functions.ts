@@ -1014,3 +1014,41 @@ export const aiExplain = createServerFn({ method: "POST" })
       return { ok: false, reasons: {}, reason: "AI_BAD_JSON" };
     }
   });
+
+
+/** Synopsis, tagline, trailer and release info for the Suggest "details" view. */
+export type TmdbOverview = {
+  overview: string | null;
+  tagline: string | null;
+  releaseDate: string | null;
+  status: string | null;
+  trailerKey: string | null;
+  tmdbUrl: string;
+};
+
+export const tmdbOverview = createServerFn({ method: "GET" })
+  .validator((d: { externalId: string }) => {
+    const m = /^(movie|tv):(\d+)$/.exec(baseTmdbId(d?.externalId) ?? "");
+    if (!m) throw new Error("Bad id");
+    return { kind: m[1] as "movie" | "tv", id: m[2] };
+  })
+  .handler(async ({ data }): Promise<TmdbOverview | null> => {
+    try {
+      const j = await tmdb(`/${data.kind}/${data.id}`, { append_to_response: "videos" });
+      const vids: any[] = j.videos?.results ?? [];
+      const trailer =
+        vids.find((v) => v.site === "YouTube" && v.type === "Trailer" && v.official) ??
+        vids.find((v) => v.site === "YouTube" && v.type === "Trailer") ??
+        vids.find((v) => v.site === "YouTube" && v.type === "Teaser");
+      return {
+        overview: j.overview || null,
+        tagline: j.tagline || null,
+        releaseDate: j.release_date || j.first_air_date || null,
+        status: j.status ?? null,
+        trailerKey: trailer?.key ?? null,
+        tmdbUrl: `https://www.themoviedb.org/${data.kind}/${data.id}`,
+      };
+    } catch {
+      return null;
+    }
+  });

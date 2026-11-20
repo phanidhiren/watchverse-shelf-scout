@@ -337,3 +337,47 @@ export async function aniListFranchise(rootId: number, max = 60) {
   const name = root?.title?.english || root?.title?.romaji || "Anime";
   return { name, items };
 }
+
+
+/* ---------- Details for one anime (Suggest "details" view) ---------- */
+
+export type AniDetail = {
+  overview: string | null;
+  studio: string | null;
+  status: string | null;
+  season: string | null;
+  trailerKey: string | null;
+  url: string;
+  characters: { name: string; image: string | null }[];
+};
+
+export async function aniListDetail(id: number): Promise<AniDetail | null> {
+  const query = `query($id:Int){ Media(id:$id,type:ANIME){
+    description(asHtml:false) status season seasonYear siteUrl
+    studios(isMain:true){ nodes{ name } }
+    trailer{ id site }
+    characters(sort:[ROLE,FAVOURITES_DESC],perPage:8){ nodes{ name{ full } image{ medium } } }
+  } }`;
+  try {
+    const res = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query, variables: { id } }),
+    });
+    if (!res.ok) return null;
+    const m = (await res.json())?.data?.Media;
+    if (!m) return null;
+    const clean = (m.description ?? "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").trim();
+    return {
+      overview: clean || null,
+      studio: m.studios?.nodes?.[0]?.name ?? null,
+      status: m.status ? String(m.status).replace(/_/g, " ").toLowerCase() : null,
+      season: m.season && m.seasonYear ? `${String(m.season).charAt(0)}${String(m.season).slice(1).toLowerCase()} ${m.seasonYear}` : null,
+      trailerKey: m.trailer?.site === "youtube" ? m.trailer.id : null,
+      url: m.siteUrl,
+      characters: (m.characters?.nodes ?? []).map((c: any) => ({ name: c.name?.full, image: c.image?.medium ?? null })).filter((c: any) => c.name),
+    };
+  } catch {
+    return null;
+  }
+}

@@ -13,6 +13,7 @@ import { useFriends, useFriendEntries, titleKey, FriendRequestBadge } from "@/li
 import { tmdbRecommendations, tmdbSearch, discoverTitles, fillMissingDetails, aiSuggest, aiExplain } from "@/lib/media.functions";
 import { aniListRecommendations, searchAniList, langName, discoverAniList, ANILIST_ONLY_GENRES, ADULT_GENRES } from "@/lib/anilist";
 import { useWatchProviders, WhereToWatch } from "@/components/WhereToWatch";
+import SuggestDetail from "@/components/SuggestDetail";
 import { MY_APPS, onMyApps } from "@/lib/ottPrices";
 import { usePrefs } from "@/lib/prefs";
 import { buildProfile, pickSeeds, rankSuggestions, rankDiscover, canonGenres, topGenresFor, MOODS } from "@/lib/suggest";
@@ -297,6 +298,7 @@ export default function SuggestScreen() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["suggest-feedback"] }),
   });
 
+  const [detailId, setDetailId] = useState<string | null>(null);
   function act(promise, s, msg) {
     setHidden((h) => new Set(h).add(s.externalId));
     promise.then(
@@ -749,7 +751,12 @@ export default function SuggestScreen() {
                     <article key={s.externalId} className="glass scard st" style={{ animationDelay: (k * 0.05).toFixed(2) + "s" }}>
                       <div
                         className="poster"
-                        style={{ width: "110px", flex: "none", background: `linear-gradient(165deg, ${accentFor(s.title)}, #0A0A0F 80%)` }}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Details for ${s.title}`}
+                        onClick={() => setDetailId(s.externalId)}
+                        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setDetailId(s.externalId)}
+                        style={{ width: "110px", flex: "none", cursor: "pointer", background: `linear-gradient(165deg, ${accentFor(s.title)}, #0A0A0F 80%)` }}
                       >
                         {s.posterUrl ? <img className="wv-img" src={s.posterUrl} alt="" loading="lazy" /> : null}
                         <span className="ph">POSTER</span>
@@ -758,7 +765,14 @@ export default function SuggestScreen() {
                         </span>
                       </div>
                       <div style={{ flex: "1", display: "flex", flexDirection: "column", gap: "8px", minWidth: "0" }}>
-                        <h3 style={{ margin: "0", fontSize: "18px" }}>{s.title}</h3>
+                        <h3 style={{ margin: "0", fontSize: "18px" }}>
+                          <button
+                            onClick={() => setDetailId(s.externalId)}
+                            style={{ all: "unset", cursor: "pointer", textDecoration: "underline", textDecorationColor: "rgba(248,249,250,.25)", textUnderlineOffset: "4px" }}
+                          >
+                            {s.title}
+                          </button>
+                        </h3>
                         <span style={{ fontSize: "12px", color: "#A8B2C1" }}>
                           {[
                             s.category,
@@ -808,6 +822,9 @@ export default function SuggestScreen() {
                             >
                               ＋ Plan to watch
                             </button>
+                            <button className="mini" onClick={() => setDetailId(s.externalId)}>
+                              Details
+                            </button>
                             <button className="mini" onClick={() => act(notInterested.mutateAsync(s), s, "Got it — fewer like this")}>
                               Not interested
                             </button>
@@ -830,6 +847,31 @@ export default function SuggestScreen() {
           </div>
         </main>{" "}
       </div>
+      {(() => {
+        const d = display.find((x) => x.externalId === detailId) ?? null;
+        return d ? (
+          <SuggestDetail
+            s={d}
+            why={aiWhy[d.externalId] ?? d.why}
+            watchInfo={watch.data === null ? null : watch.data?.[d.externalId]}
+            watchLoading={watch.isLoading}
+            onClose={() => setDetailId(null)}
+            onPlan={() => {
+              setDetailId(null);
+              act(insertEntry.mutateAsync({ s: d, status: "Plan to watch" }), d, `${d.title} added to Plan to watch`);
+            }}
+            onSeen={() => {
+              setDetailId(null);
+              setSeenRating(8);
+              setSeenOpen(d.externalId);
+            }}
+            onSkip={() => {
+              setDetailId(null);
+              act(notInterested.mutateAsync(d), d, "Got it — fewer like this");
+            }}
+          />
+        ) : null;
+      })()}
     </>
   );
 }
