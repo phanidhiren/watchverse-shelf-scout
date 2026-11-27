@@ -295,7 +295,6 @@ export type Database = {
       }
       are_friends: { Args: { _a: string; _b: string }; Returns: boolean }
       check_invite: { Args: { _code: string }; Returns: boolean }
-      owner_create_invite: { Args: Record<PropertyKey, never>; Returns: string }
       find_member: {
         Args: { _q: string }
         Returns: {
@@ -320,6 +319,7 @@ export type Database = {
           visibility: string
         }[]
       }
+      owner_create_invite: { Args: never; Returns: string }
       redeem_invite: { Args: { _code: string }; Returns: string }
     }
     Enums: {
