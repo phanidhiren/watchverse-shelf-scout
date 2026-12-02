@@ -35,7 +35,7 @@ class Logic extends DCLogic {
     const selIdx = Math.max(0, Math.min(s.sel, users.length - 1));
     const sel0 = users[selIdx] ?? {
       name: "Loading…", i: "·", c: "#12131A", role: "Member", status: "Active", n: 0, priv: "—", last: "—",
-      email: "", joined: "—", inv: "—", hidden: 0, fr: 0, id: null,
+      email: "", joined: "—", inv: "—", access: "—", hidden: 0, fr: 0, id: null,
     };
     const sel = Object.assign({}, sel0, {
       isOwner: sel0.role === "Owner",
@@ -54,13 +54,15 @@ class Logic extends DCLogic {
       state: v.state,
       ss: ist[v.state],
       note:
-        v.state === "Used"
+        (v.planLabel ? v.planLabel + " · " : "") +
+        (v.state === "Used"
           ? "Used by " + v.by
           : v.state === "Unused"
             ? "Single use · not used yet"
             : v.state === "Revoked"
               ? "Revoked by you"
-              : "Expired unused",
+              : "Expired unused") +
+        (v.memo ? " · " + v.memo : ""),
       bc: v.state === "Unused" ? "rgba(58,134,255,.4)" : "rgba(248,249,250,.08)",
       canRevoke: v.state === "Unused",
       locked: v.state !== "Unused",
@@ -87,6 +89,16 @@ class Logic extends DCLogic {
       },
     };
   }
+}
+
+/** Plan status shown on a member: free, active until a date, or expired. */
+function accessLabel(role, until) {
+  if (role === "owner") return "Owner · no expiry";
+  if (!until) return "Free · no expiry";
+  const t = new Date(until).getTime();
+  const date = new Date(until).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const days = Math.ceil((t - Date.now()) / 864e5);
+  return days > 0 ? `Paid · until ${date} (${days} day${days === 1 ? "" : "s"} left)` : `Expired ${date}`;
 }
 
 const AV_COLOURS = ["#1D4ED8", "#C1121F", "#3a3e4d", "#6a3a8a", "#8a5a14", "#1f4a3a"];
@@ -137,6 +149,7 @@ export default function AdminScreen() {
     email: u.email,
     joined: new Date(u.joinedAt).toLocaleDateString("en-GB", { month: "short", year: "numeric" }),
     inv: u.inviteCode ?? "—",
+    access: accessLabel(u.role, u.accessUntil),
     hidden: u.hiddenCount,
     fr: "—",
   }));
@@ -145,17 +158,32 @@ export default function AdminScreen() {
     code: v.code,
     state: v.revoked ? "Revoked" : v.used_by ? "Used" : "Unused",
     by: nameById.get(v.used_by) ?? "a member",
+    planLabel: v.plan === "yearly" ? "Yearly · 365 days" : v.plan === "monthly" ? "Monthly · 30 days" : "",
+    memo: v.note ?? "",
   }));
+  const [plan, setPlan] = useState<"monthly" | "yearly">("monthly");
+  const [memo, setMemo] = useState("");
   const createInvite = useMutation({
     mutationFn: async () => {
-      const { data, error } = await (supabase as any).rpc("owner_create_invite");
+      let { data, error } = await (supabase as any).rpc("owner_create_invite", {
+        _plan: plan,
+        _note: memo.trim() || null,
+      });
+      // Database not on paid plans yet: fall back to a plain one-use code.
+      if (error && (error.code === "PGRST202" || /could not find the function/i.test(error.message ?? ""))) {
+        ({ data, error } = await (supabase as any).rpc("owner_create_invite"));
+        if (!error) toast.warning("Plans aren't switched on in the database yet — this code has no expiry.");
+      }
       if (error) throw error;
+      setMemo("");
       return data as string;
     },
     onSuccess: (code) => {
       refresh();
       navigator.clipboard?.writeText(code).catch(() => {});
-      toast.success(`Invite ${code} created and copied — one code = one sign-up.`);
+      toast.success(
+        `${plan === "yearly" ? "Yearly" : "Monthly"} code ${code} created and copied — works once.`,
+      );
     },
     onError: (e) => toast.error("Couldn't create invite: " + e.message),
   });
@@ -493,7 +521,25 @@ export default function AdminScreen() {
                   <h2 className="lbl" style={{ margin: "0" }}>
                     Invite codes
                   </h2>{" "}
-                  <button className="btn btn-p" onClick={V.newInvite}>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                  <select
+                    aria-label="Plan for the new code"
+                    value={plan}
+                    onChange={(e) => setPlan(e.target.value as "monthly" | "yearly")}
+                    style={{ minHeight: "44px", borderRadius: "10px", background: "#12131A", color: "#F8F9FA", border: "1px solid rgba(248,249,250,.12)", padding: "0 10px", font: "500 14px Inter, sans-serif" }}
+                  >
+                    <option value="monthly">Monthly · ₹59 · 30 days</option>
+                    <option value="yearly">Yearly · ₹119 · 365 days</option>
+                  </select>
+                  <input
+                    aria-label="Note, e.g. buyer's Instagram handle"
+                    placeholder="Note (e.g. @buyer)"
+                    value={memo}
+                    maxLength={80}
+                    onChange={(e) => setMemo(e.target.value)}
+                    style={{ minHeight: "44px", width: "170px", borderRadius: "10px", background: "#12131A", color: "#F8F9FA", border: "1px solid rgba(248,249,250,.12)", padding: "0 12px", font: "500 14px Inter, sans-serif" }}
+                  />
+                  <button className="btn btn-p" onClick={V.newInvite} disabled={createInvite.isPending}>
                     <svg
                       width="18"
                       height="18"
@@ -506,8 +552,9 @@ export default function AdminScreen() {
                     >
                       <path d="M12 5v14M5 12h14"></path>
                     </svg>
-                    Generate invite
-                  </button>{" "}
+                    Generate code
+                  </button>
+                  </div>{" "}
                 </div>{" "}
                 <div
                   style={{
@@ -621,6 +668,12 @@ export default function AdminScreen() {
                   style={{ background: "rgba(248,249,250,.06)", color: "#C9D1DC" }}
                 >
                   Invite {V.sel.inv}
+                </span>
+                <span
+                  className="badge"
+                  style={{ background: "rgba(212,175,55,.12)", color: "#E9D48A" }}
+                >
+                  {V.sel.access}
                 </span>
               </div>{" "}
               <div

@@ -117,7 +117,7 @@ export default function LandingScreen() {
             >
               {" "}
               <span className="lbl st" style={{ color: "#E63946" }}>
-                Free · For people who actually watch
+                Invite-only · For people who actually watch
               </span>{" "}
               <h1
                 className="cz st"

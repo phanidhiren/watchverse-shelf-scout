@@ -26,6 +26,8 @@ export type AdminUser = {
   lastSignInAt: string | null;
   suspended: boolean;
   inviteCode: string | null;
+  /** null = free access with no expiry (owner and members from before paid plans). */
+  accessUntil: string | null;
 };
 
 export const adminListUsers = createServerFn({ method: "GET" })
@@ -38,7 +40,7 @@ export const adminListUsers = createServerFn({ method: "GET" })
       await Promise.all([
         context.supabase.rpc("admin_list_users"),
         supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-        supabaseAdmin.from("profiles").select("id, visibility"),
+        supabaseAdmin.from("profiles").select("*"),
         supabaseAdmin.from("invite_codes").select("code, used_by"),
         supabaseAdmin.from("entries").select("user_id").eq("hidden_from_friends", true),
       ]);
@@ -50,6 +52,7 @@ export const adminListUsers = createServerFn({ method: "GET" })
       banned.set(u.id, !!until && new Date(until).getTime() > Date.now());
     }
     const vis = new Map((profiles ?? []).map((p: any) => [p.id, p.visibility]));
+    const until = new Map((profiles ?? []).map((p: any) => [p.id, (p.access_until as string | null) ?? null]));
     const inv = new Map((invites ?? []).filter((i: any) => i.used_by).map((i: any) => [i.used_by, i.code]));
     const hiddenCounts = new Map<string, number>();
     for (const h of hidden ?? []) hiddenCounts.set(h.user_id, (hiddenCounts.get(h.user_id) ?? 0) + 1);
@@ -66,6 +69,7 @@ export const adminListUsers = createServerFn({ method: "GET" })
       lastSignInAt: u.last_sign_in_at ?? null,
       suspended: banned.get(u.id) ?? false,
       inviteCode: inv.get(u.id) ?? null,
+      accessUntil: until.get(u.id) ?? null,
     }));
   });
 

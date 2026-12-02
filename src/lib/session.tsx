@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { MobileNav } from "@/components/MobileNav";
+import { AccessLock, AccessBanner, daysLeft } from "@/components/AccessLock";
 
 /** Current Supabase session, kept in sync with sign-in / sign-out events. */
 export function useSession() {
@@ -35,6 +36,8 @@ export type Me = {
   visibility: "private" | "friends";
   role: "owner" | "member";
   consentAt: string | null;
+  /** null = free access with no expiry (owner and members from before paid plans). */
+  accessUntil: string | null;
 };
 
 
@@ -62,6 +65,7 @@ export function useMe() {
         visibility: (profile?.visibility as "private" | "friends") ?? "private",
         role: isOwner ? "owner" : "member",
         consentAt: profile?.consent_at ?? null,
+        accessUntil: ((profile as any)?.access_until as string | null) ?? null,
       };
     },
   });
@@ -198,10 +202,13 @@ export function AuthGate({ children, ownerOnly = false }: { children: ReactNode;
   if (loading) return <GateSplash />;
   if (!user) return <SignInRedirect />;
   if (me && me.role === "member" && !me.consentAt) return <ConsentScreen userId={me.id} />;
+  const left = me && me.role === "member" ? daysLeft(me.accessUntil) : null;
+  if (me && left !== null && left <= 0) return <AccessLock until={me.accessUntil!} />;
   if (ownerOnly && me && me.role !== "owner") return <Navigate to="/dashboard" />;
   if (ownerOnly && !me) return <GateSplash />;
   return (
     <>
+      {left !== null && left <= 3 ? <AccessBanner until={me!.accessUntil!} daysLeft={left} /> : null}
       {children}
       <MobileNav isOwner={me?.role === "owner"} avatarUrl={me?.avatarUrl ?? null} initial={me?.displayName?.[0]} />
     </>
