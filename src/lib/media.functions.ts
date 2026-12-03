@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { UNIVERSES, normTitle, type UItem } from "./universes";
+import { MATURE_TMDB_KEYWORDS } from "./mature";
 
 /*
  * TMDB + OMDb lookups run on the server so TMDB_API_KEY / OMDB_API_KEY
@@ -424,7 +425,26 @@ export type DiscoverHit = RecHit & {
   imdbVotes: number | null;
   rottenTomatoes: string | null;
   votes: number | null;
+  /** Set when the hit was fetched for an 18+ category. */
+  mature?: string | undefined;
 };
+
+const kwCache = new Map<string, string>();
+/** TMDB keyword ids (pipe-joined, OR) for a list of keyword names; exact name matches only. */
+async function keywordIds(names: string[]) {
+  const ck = names.join(",");
+  if (kwCache.has(ck)) return kwCache.get(ck)!;
+  const ids: number[] = [];
+  for (const n of names) {
+    try {
+      const j = await tmdb("/search/keyword", { query: n });
+      for (const k of j.results ?? []) if (String(k.name).toLowerCase() === n) ids.push(k.id);
+    } catch {}
+  }
+  const v = [...new Set(ids)].join("|");
+  kwCache.set(ck, v);
+  return v;
+}
 
 const DISCOVER_LANG: Record<string, string> = {
   English: "en", Japanese: "ja", Telugu: "te", Hindi: "hi", Tamil: "ta", Malayalam: "ml", Kannada: "kn",
@@ -514,6 +534,13 @@ export const discoverTitles = createServerFn({ method: "POST" })
       if (data.length === "Short series" || data.length === "Long series") kinds = kinds.filter((k) => k === "tv");
       const langCode = data.cat === "Anime" ? "ja" : data.lang !== "Any" ? (DISCOVER_LANG[data.lang] ?? null) : null;
       const out: DiscoverHit[] = [];
+      const aRated = data.genre === "A-rated (adults only)";
+      const matureKw = MATURE_TMDB_KEYWORDS[data.genre] ?? null;
+      const mature = aRated || !!matureKw ? data.genre : undefined;
+      // TMDB only rates certificates for films, so A-rated means movies.
+      if (aRated) kinds = kinds.filter((k) => k === "movie");
+      const kw = matureKw ? await keywordIds(matureKw) : "";
+      if (matureKw && !kw) return { ok: true, hits: [] };
       for (const kind of kinds) {
         const map = ids[kind];
         const toIds = (g: string) => (GENRE_TO_TMDB[g] ?? [g]).map((n) => map.get(n)).filter(Boolean) as number[];
@@ -525,7 +552,10 @@ export const discoverTitles = createServerFn({ method: "POST" })
         };
         if (langCode) params["with_original_language"] = langCode;
         const and: string[] = [];
-        if (data.genre !== "Any") {
+        if (kw) params["with_keywords"] = kw;
+        if (mature) {
+          // genre handled by keywords / certificate below
+        } else if (data.genre !== "Any") {
           const g = toIds(data.genre);
           if (!g.length) continue; // genre doesn't exist on TMDB for this kind
           and.push(g.join("|"));
@@ -535,8 +565,19 @@ export const discoverTitles = createServerFn({ method: "POST" })
         if (data.cat === "Anime" && anim) and.push(String(anim));
         if (and.length) params["with_genres"] = and.join(",");
         if ((data.cat === "Movie" || data.cat === "Series") && anim && langCode !== "ja") params["without_genres"] = String(anim);
-        const [p1, p2] = await Promise.all([tmdb(`/discover/${kind}`, params), tmdb(`/discover/${kind}`, { ...params, page: "2" })]);
-        for (const r of [...(p1.results ?? []), ...(p2.results ?? [])]) {
+        let pages: any[];
+        if (aRated) {
+          // India's "A" certificate, plus the US R / NC-17 equivalents (TMDB's Indian data is thin).
+          const ind = { ...params, certification_country: "IN", certification: "A" };
+          const us = { ...params, certification_country: "US", certification: "R|NC-17" };
+          pages = await Promise.all([tmdb(`/discover/${kind}`, ind), tmdb(`/discover/${kind}`, us), tmdb(`/discover/${kind}`, { ...us, page: "2" })]);
+        } else {
+          pages = await Promise.all([tmdb(`/discover/${kind}`, params), tmdb(`/discover/${kind}`, { ...params, page: "2" })]);
+        }
+        const seenIds = new Set<number>();
+        for (const r of pages.flatMap((pg) => pg.results ?? [])) {
+          if (seenIds.has(r.id)) continue;
+          seenIds.add(r.id);
           const date: string = r.release_date || r.first_air_date || "";
           out.push({
             source: "tmdb",
@@ -556,6 +597,7 @@ export const discoverTitles = createServerFn({ method: "POST" })
             imdbRating: null,
             imdbVotes: null,
             rottenTomatoes: null,
+            mature,
           });
         }
       }

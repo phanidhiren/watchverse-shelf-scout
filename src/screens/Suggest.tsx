@@ -11,11 +11,12 @@ import { useSession } from "@/lib/session";
 import { useEntries, accentFor, getChars } from "@/lib/entries";
 import { useFriends, useFriendEntries, titleKey, FriendRequestBadge } from "@/lib/social";
 import { tmdbRecommendations, tmdbSearch, discoverTitles, fillMissingDetails, aiSuggest, aiExplain } from "@/lib/media.functions";
-import { aniListRecommendations, searchAniList, langName, discoverAniList, ANILIST_ONLY_GENRES, ADULT_GENRES } from "@/lib/anilist";
+import { aniListRecommendations, searchAniList, langName, discoverAniList, ANILIST_ONLY_GENRES } from "@/lib/anilist";
 import { useWatchProviders, WhereToWatch } from "@/components/WhereToWatch";
 import SuggestDetail from "@/components/SuggestDetail";
 import { MY_APPS, onMyApps } from "@/lib/ottPrices";
 import { usePrefs } from "@/lib/prefs";
+import { MATURE_GENRES, MATURE_SOURCES, isMatureGenre } from "@/lib/mature";
 import { buildProfile, pickSeeds, rankSuggestions, rankDiscover, canonGenres, topGenresFor, MOODS } from "@/lib/suggest";
 import { RatingSlider } from "@/components/RatingSlider";
 
@@ -128,8 +129,9 @@ export default function SuggestScreen() {
     staleTime: 1000 * 60 * 30,
     queryFn: async () => {
       const moodGenres = f.mood !== "Any" ? MOODS[f.mood] ?? [] : [];
-      const aniOnly = ANILIST_ONLY_GENRES.includes(f.genre) || ADULT_GENRES.includes(f.genre);
-      const wantAni = (f.cat === "Any" || f.cat === "Anime") && (f.lang === "Any" || f.lang === "Japanese");
+      const src = MATURE_SOURCES[f.genre];
+      const aniOnly = ANILIST_ONLY_GENRES.includes(f.genre) || (src ? !src.tmdb : false);
+      const wantAni = (src ? src.ani : true) && (f.cat === "Any" || f.cat === "Anime") && (f.lang === "Any" || f.lang === "Japanese");
       const [a, b] = await Promise.allSettled([
         aniOnly ? Promise.resolve({ ok: true, hits: [] }) : discoverTitles({ data: { cat: f.cat, lang: f.lang, genre: f.genre, moodGenres, length: f.length } }),
         wantAni ? discoverAniList({ genre: f.genre, moodGenres, length: f.length }) : Promise.resolve([]),
@@ -166,6 +168,13 @@ export default function SuggestScreen() {
 
   // "My apps": put titles on the services you pay for first (or show only those).
   const { prefs, save: savePrefs } = usePrefs();
+  function pickGenre(g: string) {
+    if (isMatureGenre(g) && !prefs?.adultOk) {
+      if (!window.confirm("The 18+ categories (Hentai, gore & blood, violence, A-rated) are for adults only.\n\nAre you 18 or older?")) return;
+      savePrefs.mutate({ adultOk: true });
+    }
+    setF({ ...f, genre: g });
+  }
   const myApps = prefs.myApps ?? [];
   const appsOnly = !!prefs.myAppsOnly && myApps.length > 0;
   const toggleApp = (k) =>
@@ -631,13 +640,13 @@ export default function SuggestScreen() {
                 <span className="lbl" style={{ fontSize: "10px" }}>
                   Genre
                 </span>
-                <select className="inp" value={f.genre} onChange={(e) => setF({ ...f, genre: e.target.value })}>
+                <select className="inp" value={f.genre} onChange={(e) => pickGenre(e.target.value)}>
                   <option>Any</option>
                   {GENRES.map((o) => (
                     <option key={o}>{o}</option>
                   ))}
-                  <optgroup label="18+ (anime) — Hentai + genres">
-                    {ADULT_GENRES.map((o) => (
+                  <optgroup label="18+ (adults only)">
+                    {MATURE_GENRES.map((o) => (
                       <option key={o}>{o}</option>
                     ))}
                   </optgroup>

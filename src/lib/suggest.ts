@@ -1,3 +1,4 @@
+import { isMatureGenre } from "./mature";
 import { getChars, fmtRating, type Entry } from "./entries";
 import { langName } from "./anilist";
 import type { RecHit } from "./media.functions";
@@ -147,8 +148,9 @@ function passes(h: RecHit, cat: string, f: Filters) {
   const lang = h.source === "tmdb" ? langName(h.originalLanguage) : h.originalLanguage;
   if (f.lang !== "Any" && lang !== f.lang) return false;
   const gs = canonGenres(h.genres);
-  if (f.genre.startsWith("18+ ")) {
-    if (!gs.includes("Hentai") || !gs.includes(f.genre.slice(4))) return false;
+  if (isMatureGenre(f.genre)) {
+    // Only titles fetched for this 18+ category (they're tagged when discovered).
+    if ((h as any).mature !== f.genre) return false;
   } else if (f.genre !== "Any" && !gs.includes(f.genre)) return false;
   if (f.mood !== "Any" && !gs.some((g) => MOODS[f.mood]?.includes(g))) return false;
   const isFilm = h.kind === "movie" || /film/i.test(h.format ?? "");

@@ -19,6 +19,8 @@ export type Prefs = {
   myApps?: string[];
   /** Only show Suggest picks streaming on your apps. */
   myAppsOnly?: boolean;
+  /** Confirmed 18+ before using the 18+ Suggest categories. */
+  adultOk?: boolean;
 };
 
 const LEGACY_DISMISS = "wv_checkin_dismissed";

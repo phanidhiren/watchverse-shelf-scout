@@ -184,37 +184,33 @@ export async function aniListRecommendations(ids: number[]) {
 const MINOR_TAGS = ["loli", "lolicon", "shota", "shotacon", "primarily child cast", "primarily teen cast", "school", "kids", "elementary school", "middle school", "high school", "school club"];
 const MINOR_TAGS_SOFT = ["loli", "lolicon", "shota", "shotacon", "primarily child cast"];
 
+import { MATURE_ANI_TAGS } from "./mature";
+
 export const ANILIST_ONLY_GENRES = ["Ecchi", "Hentai", "Mecha", "Mahou Shoujo"];
 
-/** 18+ genre choices: "Hentai" = all adult anime, "18+ Romance" etc. = adult anime that also carry that genre. */
-export const ADULT_SUBGENRES = ["Romance", "Comedy", "Drama", "Fantasy", "Action", "Horror", "Mystery", "Sci-Fi", "Supernatural"];
-export const ADULT_GENRES = ["Hentai", ...ADULT_SUBGENRES.map((g) => `18+ ${g}`)];
-export const isAdultGenre = (g: string) => ADULT_GENRES.includes(g);
-const adultSub = (g: string) => (g.startsWith("18+ ") ? g.slice(4) : null);
-
 export async function discoverAniList(opts: { genre: string; moodGenres: string[]; length: string }) {
-  const adult = isAdultGenre(opts.genre);
-  const sub = adultSub(opts.genre);
+  const adult = opts.genre === "Hentai";
+  const matureTags = MATURE_ANI_TAGS[opts.genre] ?? null;
   const anilistGenres = new Set([
     "Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Hentai", "Horror", "Mahou Shoujo", "Mecha",
     "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
   ]);
   const vars: Record<string, unknown> = {
     adult,
-    pop: adult ? 400 : 4000,
+    pop: adult ? 400 : matureTags ? 2000 : 4000,
   };
   if (opts.genre !== "Any") {
-    if (!adult && !anilistGenres.has(opts.genre)) return [];
-    if (!adult) vars["genre"] = opts.genre;
-    else if (sub) vars["genre"] = sub;
+    if (matureTags) vars["tagIn"] = matureTags;
+    else if (!adult && !anilistGenres.has(opts.genre)) return [];
+    else if (!adult) vars["genre"] = opts.genre;
   }
   const mood = opts.moodGenres.filter((g) => anilistGenres.has(g));
   if (mood.length) vars["genreIn"] = mood;
   if (opts.length === "Movie") vars["fmt"] = ["MOVIE"];
   if (opts.length === "Short series") vars["epsLt"] = 14;
   if (opts.length === "Long series") vars["epsGt"] = 24;
-  const query = `query($adult:Boolean,$genre:String,$genreIn:[String],$fmt:[MediaFormat],$epsLt:Int,$epsGt:Int,$pop:Int){
-    Page(perPage: 50){ media(type: ANIME, isAdult: $adult, genre: $genre, genre_in: $genreIn, format_in: $fmt,
+  const query = `query($adult:Boolean,$genre:String,$genreIn:[String],$tagIn:[String],$fmt:[MediaFormat],$epsLt:Int,$epsGt:Int,$pop:Int){
+    Page(perPage: 50){ media(type: ANIME, isAdult: $adult, genre: $genre, genre_in: $genreIn, tag_in: $tagIn, format_in: $fmt,
       episodes_lesser: $epsLt, episodes_greater: $epsGt, popularity_greater: $pop,
       sort: [SCORE_DESC, POPULARITY_DESC]) {
       id isAdult title { romaji english } format episodes duration genres seasonYear averageScore popularity countryOfOrigin
@@ -250,6 +246,7 @@ export async function discoverAniList(opts: { genre: string; moodGenres: string[
       imdbRating: null,
       imdbVotes: null,
       rottenTomatoes: null,
+      mature: adult || matureTags ? opts.genre : undefined,
     }));
 }
 
