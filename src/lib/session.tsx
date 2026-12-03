@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import LoadingSplash from "@/components/LoadingSplash";
 import { MobileNav } from "@/components/MobileNav";
 import { AccessLock, AccessBanner, daysLeft } from "@/components/AccessLock";
 
@@ -93,25 +94,32 @@ function SignInRedirect() {
   return <Navigate to="/auth" replace />;
 }
 
+/** Let the loading animation play for ~2.4s on the first open of a tab; later navigations skip it. */
+const INTRO_KEY = "wv_intro_shown";
+function useIntroDone() {
+  const [done, setDone] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return sessionStorage.getItem(INTRO_KEY) === "1";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    if (done) return undefined;
+    const t = setTimeout(() => {
+      try {
+        sessionStorage.setItem(INTRO_KEY, "1");
+      } catch {}
+      setDone(true);
+    }, 2400);
+    return () => clearTimeout(t);
+  }, [done]);
+  return done;
+}
+
 function GateSplash() {
-  return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#0A0A0F",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        color: "#A8B2C1",
-        fontFamily: "'Cinzel Decorative', Georgia, serif",
-        letterSpacing: ".08em",
-        fontSize: "22px",
-      }}
-      aria-busy="true"
-    >
-      WATCHVERSE
-    </div>
-  );
+  return <LoadingSplash />;
 }
 
 /**
@@ -192,6 +200,7 @@ function ConsentScreen({ userId }: { userId: string }) {
 
 export function AuthGate({ children, ownerOnly = false }: { children: ReactNode; ownerOnly?: boolean }) {
   const { me, user, loading } = useMe();
+  const introDone = useIntroDone();
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -199,7 +208,7 @@ export function AuthGate({ children, ownerOnly = false }: { children: ReactNode;
     else if (!user) delete document.documentElement.dataset["role"];
   }, [me, user]);
 
-  if (loading) return <GateSplash />;
+  if (loading || !introDone) return <GateSplash />;
   if (!user) return <SignInRedirect />;
   if (me && me.role === "member" && !me.consentAt) return <ConsentScreen userId={me.id} />;
   const left = me && me.role === "member" ? daysLeft(me.accessUntil) : null;

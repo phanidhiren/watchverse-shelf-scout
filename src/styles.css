@@ -441,3 +441,39 @@ div[class^="s-"]:has(> aside.side),.s-admin{min-height:100vh!important}
 .wv-frcard b{font-size:14px;line-height:1.3}
 .wv-frcard span{font-size:12px;color:#A8B2C1}
 .wv-frcard i{display:block;height:6px;border-radius:999px;background:linear-gradient(90deg,#E63946,#3A86FF) 0/var(--p) 100% no-repeat,rgba(248,249,250,.08)}
+
+/* ---------- Loading splash (design: Main.dc.html) ---------- */
+.wv-splash{position:fixed;inset:0;z-index:100;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#F8F9FA;font-family:Inter,system-ui,sans-serif;background:radial-gradient(120% 60% at 50% 45%,rgba(29,78,216,.22),transparent 60%),radial-gradient(90% 50% at 20% 80%,rgba(193,18,31,.25),transparent 60%),#0A0A0F}
+.wv-sp-grain{position:absolute;inset:0;pointer-events:none;z-index:20;opacity:.06;background-image:radial-gradient(#fff 1px,transparent 1px),radial-gradient(#fff 1px,transparent 1px);background-size:3px 3px,7px 7px;background-position:0 0,2px 3px}
+.wv-sp-strip{position:absolute;left:0;right:0;opacity:.7;height:22px;background:repeating-linear-gradient(90deg,rgba(248,249,250,.16) 0 8px,transparent 8px 18px) left 3px/100% 4px no-repeat,repeating-linear-gradient(90deg,rgba(248,249,250,.16) 0 8px,transparent 8px 18px) left 15px/100% 4px no-repeat,linear-gradient(90deg,rgba(193,18,31,.35),#12131A 50%,rgba(29,78,216,.35))}
+.wv-sp-strip.top{top:64px}.wv-sp-strip.bottom{bottom:36px}
+.wv-sp-pt{position:absolute;width:3px;height:3px;border-radius:50%;background:#F8F9FA;box-shadow:0 0 10px 2px rgba(58,134,255,.8);animation:wvSpDrift 11s linear infinite;pointer-events:none}
+.wv-sp-pt.r{box-shadow:0 0 10px 2px rgba(230,57,70,.85)}
+.wv-sp-sweep{position:absolute;inset:0;pointer-events:none;z-index:30;background:linear-gradient(100deg,transparent 25%,rgba(193,18,31,.35) 45%,rgba(58,134,255,.35) 58%,transparent 75%);animation:wvSpSweep 1.4s ease-out .2s both}
+.wv-sp-center{display:flex;flex-direction:column;align-items:center;gap:28px;z-index:2}
+.wv-sp-emb{position:relative;width:clamp(120px,12vw,150px);aspect-ratio:1;animation:wvSpPop 1.2s cubic-bezier(.2,.8,.2,1) both}
+.wv-sp-emb svg{position:absolute;inset:0;width:100%;height:100%}
+.wv-sp-ring{animation:wvSpSpin 14s linear infinite}
+.wv-sp-logo{margin:0;font-family:'Cinzel Decorative',Georgia,serif;font-size:clamp(38px,5vw,64px);font-weight:900;letter-spacing:.08em;text-shadow:-6px 0 24px rgba(230,57,70,.6),6px 0 24px rgba(58,134,255,.6);animation:wvSpLogo 2.2s cubic-bezier(.2,.8,.2,1) .3s both}
+.wv-sp-line{width:clamp(220px,24vw,340px);height:2px;background:linear-gradient(90deg,transparent,#E63946,#F8F9FA,#3A86FF,transparent);transform-origin:center;animation:wvSpLine 1.2s cubic-bezier(.2,.8,.2,1) .9s both}
+.wv-sp-tag{margin:0;font-family:'Black Ops One',Impact,sans-serif;font-size:13px;letter-spacing:.32em;color:#A8B2C1;animation:wvSpFade .8s ease 1.4s both}
+.wv-sp-foot{position:absolute;bottom:96px;left:48px;right:48px;max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:12px;align-items:center;z-index:2}
+.wv-sp-track{width:100%;height:3px;border-radius:3px;background:#1B1D27;overflow:hidden}
+.wv-sp-bar{height:100%;width:90%;background:linear-gradient(90deg,#C1121F,#3A86FF);animation:wvSpLoad 3.2s cubic-bezier(.6,0,.2,1) .6s both}
+.wv-sp-lbl{margin:0;font-family:'Black Ops One',Impact,sans-serif;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#A8B2C1;animation:wvSpPulse 2s ease-in-out infinite}
+@keyframes wvSpLogo{0%{opacity:0;letter-spacing:.55em;filter:blur(14px)}60%{opacity:1;filter:blur(0)}100%{opacity:1;letter-spacing:.08em}}
+@keyframes wvSpPop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+@keyframes wvSpLine{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes wvSpLoad{from{width:0}to{width:90%}}
+@keyframes wvSpFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes wvSpPulse{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes wvSpSpin{to{transform:rotate(360deg)}}
+@keyframes wvSpSweep{from{transform:translateX(-110%)}to{transform:translateX(110%);opacity:0}}
+@keyframes wvSpDrift{0%{transform:translate(0,0);opacity:0}15%{opacity:.9}100%{transform:translate(40px,-260px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.wv-splash *{animation:none!important}.wv-sp-sweep,.wv-sp-pt{display:none}}
+
+/* ---------- Title page: concentric ratings rings (design: Detail.dc.html) ---------- */
+.wv-rr-arc{transition:stroke-dasharray 1.2s cubic-bezier(.2,.8,.2,1)}
+.wv-rr-wrap{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:center}
+.wv-rr-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;flex:1 1 260px;max-width:420px}
+@media (prefers-reduced-motion:reduce){.wv-rr-arc{transition:none}}

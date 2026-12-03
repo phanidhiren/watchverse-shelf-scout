@@ -77,14 +77,22 @@ export default function TitleDetailScreen() {
   );
 
   const V = { root: "wv" };
-  const C = 2 * Math.PI * 42;
+  const RING_COLORS = ["#E63946", "#C1121F", "#D4AF37", "#3A86FF", "#1D4ED8", "#F8F9FA", "#A8B2C1", "#8FB6FF", "#FF9AA2"];
   const subsObj = e ? getSubs(e) : {};
-  const subs = SUB_KEYS.filter((k) => subsObj[k] != null).map((k, i) => ({
-    i,
-    l: subLabel(k, e?.category),
-    v: subsObj[k],
-    dash: (tick ? (subsObj[k] / 10) * C : 0).toFixed(1) + " " + C.toFixed(1),
-  }));
+  const subs = SUB_KEYS.filter((k) => subsObj[k] != null).map((k, i) => {
+    const r = 128 - i * 15;
+    const C = 2 * Math.PI * r;
+    return {
+      i,
+      r,
+      c: RING_COLORS[i % RING_COLORS.length],
+      l: subLabel(k, e?.category),
+      v: subsObj[k],
+      dash: (tick ? (Number(subsObj[k]) / 10) * C : 0).toFixed(1) + " " + C.toFixed(1),
+      d: (0.15 + i * 0.1).toFixed(2) + "s",
+    };
+  });
+  const subAvg = subs.length ? subs.reduce((a, s) => a + Number(s.v), 0) / subs.length : null;
   const chars = e ? getChars(e) : [];
   const badge = STATUS_BADGE[e?.status] ?? STATUS_BADGE.Completed;
   const dates = [fmtDate(e?.started_at), fmtDate(e?.finished_at)].filter(Boolean).join(" – ");
@@ -504,6 +512,13 @@ export default function TitleDetailScreen() {
                     <h2 className="lbl" style={{ margin: "0" }}>
                       Ratings breakdown
                     </h2>
+                    <span style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                    {e.rating != null ? (
+                      <span className="bo" style={{ fontSize: "34px", color: "#D4AF37", textShadow: "0 0 18px rgba(212,175,55,.55)" }}>
+                        {fmtRating(e.rating)}
+                        <span style={{ fontSize: "14px", color: "#A8B2C1" }}>/10</span>
+                      </span>
+                    ) : null}
                     <button
                       className="chip"
                       onClick={() => {
@@ -513,39 +528,54 @@ export default function TitleDetailScreen() {
                     >
                       Replay
                     </button>
+                    </span>
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "18px" }}>
-                    {subs.map((s) => (
-                      <div key={s.l} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
-                        <svg width="104" height="104" viewBox="0 0 104 104" role="img" aria-label={`${s.l} ${s.v} out of 10`}>
-                          <defs>
-                            <linearGradient id={`g${s.i}`} x1="0" y1="0" x2="1" y2="1">
-                              <stop offset="0" stopColor="#E63946"></stop>
-                              <stop offset="1" stopColor="#3A86FF"></stop>
-                            </linearGradient>
-                          </defs>
-                          <circle cx="52" cy="52" r="42" fill="none" stroke="#1B1D27" strokeWidth="9"></circle>
-                          <circle
-                            className="ring"
-                            cx="52"
-                            cy="52"
-                            r="42"
-                            fill="none"
-                            stroke={`url(#g${s.i})`}
-                            strokeWidth="9"
-                            strokeLinecap="round"
-                            strokeDasharray={s.dash}
-                            transform="rotate(-90 52 52)"
-                          ></circle>
-                          <text x="52" y="60" textAnchor="middle" fill="#F8F9FA" fontFamily="Black Ops One, Impact, sans-serif" fontSize="24">
+                  <div className="wv-rr-wrap">
+                    <svg
+                      width="280"
+                      height="280"
+                      viewBox="0 0 280 280"
+                      role="img"
+                      style={{ maxWidth: "100%", height: "auto", flex: "none" }}
+                      aria-label={"Ratings breakdown: " + subs.map((s) => `${s.l} ${s.v}`).join(", ")}
+                    >
+                      <g transform="rotate(-90 140 140)">
+                        {subs.map((s) => (
+                          <Fragment key={s.l}>
+                            <circle cx="140" cy="140" r={s.r} fill="none" stroke="#1B1D27" strokeWidth="10"></circle>
+                            <circle
+                              className="wv-rr-arc"
+                              cx="140"
+                              cy="140"
+                              r={s.r}
+                              fill="none"
+                              stroke={s.c}
+                              strokeWidth="10"
+                              strokeLinecap="round"
+                              strokeDasharray={s.dash}
+                              style={{ transitionDelay: s.d }}
+                            ></circle>
+                          </Fragment>
+                        ))}
+                      </g>
+                      <text x="140" y="142" textAnchor="middle" fill="#F8F9FA" fontFamily="Black Ops One, Impact, sans-serif" fontSize="20">
+                        {subAvg == null ? "—" : fmtRating(Math.round(subAvg * 10) / 10)}
+                      </text>
+                      <text x="140" y="158" textAnchor="middle" fill="#A8B2C1" fontFamily="Black Ops One, Impact, sans-serif" fontSize="9" letterSpacing="2">
+                        AVG
+                      </text>
+                    </svg>
+                    <div className="wv-rr-legend">
+                      {subs.map((s) => (
+                        <div key={s.l} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px" }}>
+                          <span style={{ width: "10px", height: "10px", borderRadius: "3px", background: s.c, flex: "none" }}></span>
+                          <span style={{ flex: "1", color: "#C9D1DC" }}>{s.l}</span>
+                          <b className="bo" style={{ fontWeight: 400 }}>
                             {s.v}
-                          </text>
-                        </svg>
-                        <span className="lbl" style={{ fontSize: "10px", textAlign: "center" }}>
-                          {s.l}
-                        </span>
-                      </div>
-                    ))}
+                          </b>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </section>
               ) : null}
